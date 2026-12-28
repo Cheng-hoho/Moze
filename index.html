@@ -52,7 +52,7 @@
       color: #f4f4f5;
       -webkit-font-smoothing: antialiased;
       padding-top: env(safe-area-inset-top);
-      padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+      padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
     }
     .tab-active {
       color: #ffffff;
@@ -100,13 +100,104 @@
   <!-- 隱藏的 CSV 上傳欄位 -->
   <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
 
+  <!-- 右下角「+ 新增收支」懸浮按鈕 -->
+  <button id="openAddModalBtn"
+    class="fixed right-5 z-40 flex items-center gap-1.5 rounded-full bg-moze-blue px-4 py-3 text-sm font-bold text-black shadow-2xl shadow-cyan-500/30 hover:opacity-95 active:scale-95 transition"
+    style="bottom: calc(1.25rem + env(safe-area-inset-bottom));">
+    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+    </svg>
+    <span>新增收支</span>
+  </button>
+
+  <!-- 新增收支彈窗 Modal -->
+  <div id="addRecordModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-zinc-800 bg-moze-card p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+         style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">新增收支紀錄</h3>
+        <button id="closeAddModalBtn" type="button" class="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-300 hover:bg-zinc-700">✕</button>
+      </div>
+
+      <!-- 收入 / 支出 切換 -->
+      <div class="grid grid-cols-2 gap-2 rounded-2xl bg-zinc-900 p-1">
+        <button id="modalTypeExpenseBtn" type="button"
+          class="rounded-xl bg-moze-yellow py-2 text-sm font-bold text-black transition">
+          支出
+        </button>
+        <button id="modalTypeIncomeBtn" type="button"
+          class="rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition">
+          收入
+        </button>
+      </div>
+
+      <form id="addRecordForm" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">日期 *</label>
+            <input id="recDate" type="date" required
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">時間</label>
+            <input id="recTime" type="time"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">金額 *</label>
+          <input id="recAmount" type="number" inputmode="decimal" step="any" min="0" placeholder="例如：150" required
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-base font-bold text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">主類別 *</label>
+            <input id="recMainCat" type="text" list="mainCatOptions" placeholder="例如：飲食" required
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+            <datalist id="mainCatOptions"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">子類別</label>
+            <input id="recSubCat" type="text" placeholder="例如：午餐"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">名稱</label>
+            <input id="recName" type="text" placeholder="例如：便當"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">帳戶</label>
+            <input id="recAccount" type="text" placeholder="例如：現金 / 信用卡"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">備註 / 描述</label>
+          <textarea id="recNote" rows="2" placeholder="可選填..."
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none resize-none"></textarea>
+        </div>
+
+        <button id="saveRecordBtn" type="submit"
+          class="w-full rounded-2xl bg-moze-yellow py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition">
+          儲存這筆支出
+        </button>
+      </form>
+    </div>
+  </div>
+
   <!-- 主容器 -->
   <div class="mx-auto w-full max-w-3xl px-4 pt-5 sm:px-6">
 
     <!-- 頂部 Header -->
     <header class="space-y-4">
       <div class="flex items-center justify-between gap-2">
-        <!-- 年度 / 月度 切換 -->
         <button id="togglePeriodModeBtn"
           class="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800 bg-moze-card px-3.5 py-2 text-xs sm:text-sm font-semibold text-zinc-200 hover:bg-zinc-800 active:scale-95 transition whitespace-nowrap">
           <svg class="h-4 w-4 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -115,13 +206,11 @@
           <span id="periodModeLabel">年度</span>
         </button>
 
-        <!-- 標題 -->
         <div class="text-center min-w-0">
           <h1 id="reportTitle" class="text-lg sm:text-2xl font-bold tracking-wide text-white truncate">年度報表</h1>
-          <p id="dataSourceBadge" class="text-[11px] text-zinc-400 truncate">尚未匯入 CSV（本機模式）</p>
+          <p id="dataSourceBadge" class="text-[11px] text-zinc-400 truncate">尚未匯入 CSV（本機記帳模式）</p>
         </div>
 
-        <!-- 匯入 CSV 按鈕 -->
         <button id="importCsvBtn"
           class="flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-300 hover:bg-cyan-500/20 active:scale-95 transition whitespace-nowrap">
           <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -131,7 +220,7 @@
         </button>
       </div>
 
-      <!-- 匯出與清除暫存按鈕列（匯入資料後顯示） -->
+      <!-- 匯出與清除暫存按鈕列 -->
       <div id="exportBar" class="hidden flex justify-end gap-2">
         <button id="clearCacheBtn"
           class="flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 active:scale-95 transition whitespace-nowrap">
@@ -160,7 +249,7 @@
         </button>
 
         <span id="dateRangeDisplay" class="text-sm sm:text-lg font-semibold tracking-wider text-white tabular-nums whitespace-nowrap">
-          請先匯入 CSV
+          請先匯入或新增紀錄
         </span>
 
         <button id="nextPeriodBtn"
@@ -172,17 +261,10 @@
         </button>
       </div>
 
-      <!-- 簡化後的主導覽分頁：只有 總覽 / 收入 / 支出 -->
       <nav class="grid grid-cols-3 border-b border-zinc-800">
-        <button data-tab="overview" class="tab-btn tab-active py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">
-          總覽
-        </button>
-        <button data-tab="income" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">
-          收入
-        </button>
-        <button data-tab="expense" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">
-          支出
-        </button>
+        <button data-tab="overview" class="tab-btn tab-active py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">總覽</button>
+        <button data-tab="income" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">收入</button>
+        <button data-tab="expense" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">支出</button>
       </nav>
     </header>
 
@@ -191,19 +273,16 @@
 
       <!-- ==================== TAB 1: 總覽 ==================== -->
       <section id="tab-overview" class="space-y-4">
-
-        <!-- 空白引導橫幅（未匯入 CSV 時顯示） -->
         <div id="ovEmptyBanner" class="rounded-3xl border border-dashed border-zinc-700 bg-moze-card/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
-            <p class="text-sm font-semibold text-white">尚未載入任何帳務資料</p>
-            <p class="text-xs text-zinc-400 mt-0.5">匯入 MOZE CSV 後會自動記住在本機瀏覽器，不會上傳到伺服器。</p>
+            <p class="text-sm font-semibold text-white">尚未有任何帳務資料</p>
+            <p class="text-xs text-zinc-400 mt-0.5">你可以直接點右下角「+ 新增收支」記帳，或匯入 MOZE CSV。所有資料都會自動存在本機瀏覽器。</p>
           </div>
-          <button data-trigger-import class="shrink-0 rounded-full bg-moze-blue px-4 py-2 text-xs font-bold text-black hover:opacity-90 active:scale-95 transition whitespace-nowrap">
-            立即匯入 CSV
-          </button>
+          <div class="flex gap-2 shrink-0">
+            <button data-trigger-import class="rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 whitespace-nowrap">匯入 CSV</button>
+          </div>
         </div>
 
-        <!-- 簡潔核心摘要卡片：總收入 / 總支出 / 淨結餘 -->
         <div class="rounded-3xl border border-moze-border bg-moze-card p-4 sm:p-5 space-y-3">
           <button id="ovGoIncomeBtn"
             class="group w-full rounded-2xl border border-transparent bg-moze-cardSoft/70 p-3 sm:p-4 text-left hover:border-cyan-500/40 hover:bg-moze-cardSoft active:scale-[0.99] transition">
@@ -257,7 +336,6 @@
           </div>
         </div>
 
-        <!-- 支出 TOP 3 類別圓環圖 -->
         <div class="rounded-3xl border border-moze-border bg-moze-card p-5">
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg sm:text-xl font-bold text-white whitespace-nowrap">支出 TOP 3 類別</h2>
@@ -266,7 +344,6 @@
           <div id="ovExpenseTop3Grid" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
         </div>
 
-        <!-- 收入 TOP 3 來源圓環圖 -->
         <div class="rounded-3xl border border-moze-border bg-moze-card p-5">
           <div class="flex items-center justify-between mb-4">
             <h2 class="text-lg sm:text-xl font-bold text-white whitespace-nowrap">收入 TOP 3 來源</h2>
@@ -274,7 +351,6 @@
           </div>
           <div id="ovIncomeTop3Grid" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
         </div>
-
       </section>
 
       <!-- ==================== TAB 2: 收入 ==================== -->
@@ -285,12 +361,8 @@
             <p id="incSummaryText" class="text-xs text-zinc-400 tabular-nums mt-0.5 whitespace-nowrap">共 0 筆 · $0</p>
           </div>
           <div class="flex shrink-0 items-center rounded-full border border-zinc-800 bg-moze-card p-1">
-            <button id="incModeSummaryBtn" class="rounded-full bg-moze-blue px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">
-              收入類別
-            </button>
-            <button id="incModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">
-              原始子類別
-            </button>
+            <button id="incModeSummaryBtn" class="rounded-full bg-moze-blue px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">收入類別</button>
+            <button id="incModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">原始子類別</button>
           </div>
         </div>
 
@@ -325,11 +397,8 @@
           </div>
 
           <div id="incEmptyState" class="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-6 text-center">
-            <p class="text-sm font-medium text-zinc-200">請匯入 CSV 檔案以載入完整收支與描述明細</p>
-            <p class="mt-1 text-xs text-zinc-500">資料完全於瀏覽器本機端解析與記憶，不離開您的裝置</p>
-            <button data-trigger-import class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-moze-blue px-5 py-2 text-xs font-bold text-black hover:opacity-90 active:scale-95 transition">
-              選擇 MOZE CSV 檔案
-            </button>
+            <p class="text-sm font-medium text-zinc-200">尚無收入明細</p>
+            <p class="mt-1 text-xs text-zinc-500">可點右下角「+ 新增收支」或匯入 MOZE CSV</p>
           </div>
 
           <div id="incDetailRows" class="hidden space-y-2 max-h-96 overflow-y-auto pr-1"></div>
@@ -344,12 +413,8 @@
             <p id="expSummaryText" class="text-xs text-zinc-400 tabular-nums mt-0.5 whitespace-nowrap">共 0 筆 · $0</p>
           </div>
           <div class="flex shrink-0 items-center rounded-full border border-zinc-800 bg-moze-card p-1">
-            <button id="expModeSummaryBtn" class="rounded-full bg-moze-yellow px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">
-              支出大分類
-            </button>
-            <button id="expModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">
-              原始主類別
-            </button>
+            <button id="expModeSummaryBtn" class="rounded-full bg-moze-yellow px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">支出大分類</button>
+            <button id="expModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">原始主類別</button>
           </div>
         </div>
 
@@ -392,11 +457,8 @@
           </div>
 
           <div id="expEmptyState" class="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-6 text-center">
-            <p class="text-sm font-medium text-zinc-200">請匯入 CSV 檔案以載入完整收支與描述明細</p>
-            <p class="mt-1 text-xs text-zinc-500">資料完全於瀏覽器本機端解析與記憶，不離開您的裝置</p>
-            <button data-trigger-import class="mt-4 inline-flex items-center gap-1.5 rounded-full bg-moze-yellow px-5 py-2 text-xs font-bold text-black hover:opacity-90 active:scale-95 transition">
-              選擇 MOZE CSV 檔案
-            </button>
+            <p class="text-sm font-medium text-zinc-200">尚無支出明細</p>
+            <p class="mt-1 text-xs text-zinc-500">可點右下角「+ 新增收支」或匯入 MOZE CSV</p>
           </div>
 
           <div id="expDetailRows" class="hidden space-y-2 max-h-96 overflow-y-auto pr-1"></div>
@@ -409,16 +471,53 @@
   <script>
     const STORAGE_KEY = 'moze_report_cached_csv_v1';
 
-    function saveToLocalCache(fileName, rows, years, months, selectedYear, selectedMonth) {
+    function genId() {
+      return 'rec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function ensureRowIds(rows) {
+      return rows.map(r => (r._id ? r : { ...r, _id: genId() }));
+    }
+
+    function rebuildPeriodsFromRows() {
+      const yearsSet = new Set();
+      const monthsSet = new Set();
+      state.rawRows.forEach(r => {
+        if (r._year) yearsSet.add(r._year);
+        if (r._month) monthsSet.add(r._month);
+      });
+      state.availableYears = Array.from(yearsSet).sort();
+      state.availableMonths = Array.from(monthsSet).sort();
+      if (!state.availableYears.includes(state.selectedYear)) {
+        state.selectedYear = state.availableYears[state.availableYears.length - 1] || '';
+      }
+      if (!state.availableMonths.includes(state.selectedMonth)) {
+        state.selectedMonth = state.availableMonths[state.availableMonths.length - 1] || '';
+      }
+    }
+
+    function updateBadgeAndExportBar() {
+      const hasData = state.rawRows.length > 0;
+      state.hasUploadedCsv = hasData;
+      document.getElementById('exportBar').classList.toggle('hidden', !hasData);
+      if (!hasData) {
+        document.getElementById('dataSourceBadge').textContent = '尚未匯入 CSV（本機記帳模式）';
+      } else {
+        const label = state.sourceLabel || '本機紀錄';
+        document.getElementById('dataSourceBadge').textContent = `${label}（${state.rawRows.length.toLocaleString()} 筆）`;
+      }
+    }
+
+    function saveCurrentStateToCache() {
       try {
         const payload = {
-          fileName,
+          fileName: state.sourceLabel || '本機記帳資料',
           savedAt: new Date().toLocaleString('zh-TW'),
-          rows,
-          years,
-          months,
-          selectedYear,
-          selectedMonth
+          rows: state.rawRows,
+          years: state.availableYears,
+          months: state.availableMonths,
+          selectedYear: state.selectedYear,
+          selectedMonth: state.selectedMonth
         };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
         return true;
@@ -436,15 +535,16 @@
         const payload = JSON.parse(raw);
         if (!payload || !Array.isArray(payload.rows) || payload.rows.length === 0) return false;
 
-        state.hasUploadedCsv = true;
-        state.rawRows = payload.rows;
-        state.availableYears = payload.years || [];
-        state.availableMonths = payload.months || [];
-        state.selectedYear = payload.selectedYear || state.availableYears[state.availableYears.length - 1] || '';
-        state.selectedMonth = payload.selectedMonth || state.availableMonths[state.availableMonths.length - 1] || '';
-
-        document.getElementById('dataSourceBadge').textContent = `已載入 ${payload.fileName}（${payload.rows.length.toLocaleString()} 筆）`;
-        document.getElementById('exportBar').classList.remove('hidden');
+        state.rawRows = ensureRowIds(payload.rows);
+        state.sourceLabel = payload.fileName || '本機記帳資料';
+        rebuildPeriodsFromRows();
+        if (payload.selectedYear && state.availableYears.includes(payload.selectedYear)) {
+          state.selectedYear = payload.selectedYear;
+        }
+        if (payload.selectedMonth && state.availableMonths.includes(payload.selectedMonth)) {
+          state.selectedMonth = payload.selectedMonth;
+        }
+        updateBadgeAndExportBar();
         return true;
       } catch (err) {
         console.warn('讀取本機暫存失敗:', err);
@@ -454,8 +554,8 @@
 
     function clearLocalCache() {
       localStorage.removeItem(STORAGE_KEY);
-      state.hasUploadedCsv = false;
       state.rawRows = [];
+      state.sourceLabel = '';
       state.availableYears = [];
       state.availableMonths = [];
       state.selectedYear = '';
@@ -463,14 +563,30 @@
       state.periodMode = 'year';
       state.incSelectedCat = 'ALL';
       state.expSelectedCat = 'ALL';
-      document.getElementById('dataSourceBadge').textContent = '尚未匯入 CSV（本機模式）';
-      document.getElementById('exportBar').classList.add('hidden');
-      showToast('已清除本機暫存的 CSV 資料', '🗑️');
+      updateBadgeAndExportBar();
+      showToast('已清除本機所有紀錄與暫存', '🗑️');
+      renderAll();
+    }
+
+    function deleteRecordById(id) {
+      if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+      state.rawRows = state.rawRows.filter(r => r._id !== id);
+      rebuildPeriodsFromRows();
+      updateBadgeAndExportBar();
+      if (state.rawRows.length === 0) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        saveCurrentStateToCache();
+      }
+      showToast('已刪除該筆紀錄', '🗑️');
       renderAll();
     }
 
     const INCOME_COLORS = ['#5ad2f4', '#38bdf8', '#818cf8', '#82d1a0', '#c084fc', '#fbbf24', '#f472b6', '#2dd4bf'];
     const EXPENSE_COLORS = ['#e57b92', '#9bc17c', '#c84b31', '#f9ef7c', '#5ad2f4', '#9fa8e6', '#f4a261', '#2a9d8f', '#c084fc', '#fb7185', '#38bdf8', '#a3e635', '#facc15'];
+
+    const DEFAULT_EXP_CATS = ['飲食', '交通', '購物', '生活', '家庭', '個人', '娛樂', '家居', '醫療', '貸款', '稅金', '保險', '學習'];
+    const DEFAULT_INC_CATS = ['薪資', '獎金', '股息', '股票', '利息', '信用卡回饋', '其他'];
 
     function mapIncomeCategory(subCat, name) {
       const text = `${subCat || ''} ${name || ''}`;
@@ -502,9 +618,8 @@
       return EXPENSE_GROUP_MAP[k] || k || '其他';
     }
 
-    // 空白起始資料（不含任何個人真實數字）
     const EMPTY_DATA = {
-      dateRange: '請先匯入 CSV',
+      dateRange: '請先匯入或新增紀錄',
       income: { totalCount: 0, totalAmount: 0, categories: [] },
       expense: { totalCount: 0, totalAmount: 0, categories: [] },
       periodRows: []
@@ -514,11 +629,14 @@
       activeTab: 'overview',
       periodMode: 'year',
       hasUploadedCsv: false,
+      sourceLabel: '',
       rawRows: [],
       availableYears: [],
       availableMonths: [],
       selectedYear: '',
       selectedMonth: '',
+
+      modalType: '支出',
 
       incMode: 'summary',
       incSelectedCat: 'ALL',
@@ -570,14 +688,14 @@
     }
 
     function getPeriodRows() {
-      if (!state.hasUploadedCsv) return [];
+      if (!state.rawRows.length) return [];
       return state.rawRows.filter(r =>
         state.periodMode === 'year' ? r._year === state.selectedYear : r._month === state.selectedMonth
       );
     }
 
     function computeData() {
-      if (!state.hasUploadedCsv) return EMPTY_DATA;
+      if (!state.rawRows.length) return EMPTY_DATA;
 
       const rows = getPeriodRows();
       const incMap = {};
@@ -651,7 +769,7 @@
 
     function renderAll() {
       const data = computeData();
-      document.getElementById('ovEmptyBanner').classList.toggle('hidden', state.hasUploadedCsv);
+      document.getElementById('ovEmptyBanner').classList.toggle('hidden', state.rawRows.length > 0);
       document.getElementById('dateRangeDisplay').textContent = data.dateRange;
       document.getElementById('reportTitle').textContent = state.periodMode === 'year' ? '年度報表' : '月度報表';
       document.getElementById('periodModeLabel').textContent = state.periodMode === 'year' ? '年度' : '月度';
@@ -665,7 +783,7 @@
       const container = document.getElementById(containerId);
       const top3 = items.slice(0, 3);
       if (top3.length === 0) {
-        container.innerHTML = `<div class="col-span-3 py-6 text-center text-xs text-zinc-500">匯入 CSV 後顯示 TOP 3</div>`;
+        container.innerHTML = `<div class="col-span-3 py-6 text-center text-xs text-zinc-500">尚無資料</div>`;
         return;
       }
 
@@ -799,9 +917,7 @@
           <button data-inc-chip="${name}"
             class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
               isActive ? 'chip-active' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
-            }">
-            ${label}
-          </button>
+            }">${label}</button>
         `;
       }).join('') : '';
 
@@ -836,7 +952,7 @@
             </div>
           </button>
         `;
-      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">匯入 CSV 後顯示收入分類統計</div>`;
+      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">尚無收入分類統計</div>`;
 
       document.querySelectorAll('[data-inc-row]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -849,7 +965,7 @@
       const titleLabel = state.incSelectedCat === 'ALL' ? '全部類別' : state.incSelectedCat;
       document.getElementById('incDetailTitle').textContent = `收入明細：${titleLabel}`;
 
-      const hasData = state.hasUploadedCsv;
+      const hasData = state.rawRows.length > 0;
       document.getElementById('incEmptyState').classList.toggle('hidden', hasData);
       document.getElementById('incDetailRows').classList.toggle('hidden', !hasData);
       document.getElementById('incControls').classList.toggle('hidden', !hasData);
@@ -869,7 +985,7 @@
       }
 
       if (!hasData) {
-        document.getElementById('incDetailSubtitle').textContent = '請匯入 CSV 檔案以檢視所有收入明細與描述';
+        document.getElementById('incDetailSubtitle').textContent = '點選上方分類或膠囊按鈕可即時篩選';
         return;
       }
 
@@ -900,21 +1016,32 @@
         ? `<div class="py-6 text-center text-sm text-zinc-500">找不到符合條件的收入明細</div>`
         : filtered.map(r => `
           <div class="rounded-xl border border-zinc-800/70 bg-zinc-950/70 px-3.5 py-2.5 space-y-1.5">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-sm font-semibold text-white truncate">${r._subCategory || r._mainCategory || '收入'}</span>
                   ${r._name ? `<span class="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">${r._name}</span>` : ''}
-                  ${r._merchant ? `<span class="rounded bg-cyan-500/15 border border-cyan-500/30 px-1.5 py-0.5 text-[10px] font-medium text-cyan-300">${r._merchant}</span>` : ''}
                   ${r._account ? `<span class="rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] text-zinc-400">${r._account}</span>` : ''}
                 </div>
                 <div class="text-[11px] text-zinc-400 truncate mt-0.5">${r._date}${r._time ? ` ${r._time}` : ''}</div>
               </div>
-              <div class="text-sm font-bold text-moze-blue tabular-nums whitespace-nowrap shrink-0">${formatMoney(Math.abs(r._amount), true)}</div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="text-sm font-bold text-moze-blue tabular-nums whitespace-nowrap">${formatMoney(Math.abs(r._amount), true)}</div>
+                <button data-delete-id="${r._id}" type="button" aria-label="刪除"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-500/15 hover:text-red-400 active:scale-90 transition">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </div>
             </div>
             ${r._note ? `<div class="rounded-lg border border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-200 whitespace-pre-line leading-relaxed">${r._note}</div>` : ''}
           </div>
         `).join('');
+
+      rowsEl.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', () => deleteRecordById(btn.getAttribute('data-delete-id')));
+      });
     }
 
     function renderExpenseTab(expData, periodRows) {
@@ -988,9 +1115,7 @@
           <button data-exp-chip="${name}"
             class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
               isActive ? 'chip-active-exp' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
-            }">
-            ${label}
-          </button>
+            }">${label}</button>
         `;
       }).join('') : '';
 
@@ -1025,7 +1150,7 @@
             </div>
           </button>
         `;
-      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">匯入 CSV 後顯示支出分類統計</div>`;
+      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">尚無支出分類統計</div>`;
 
       document.querySelectorAll('[data-exp-row]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -1059,7 +1184,7 @@
       const titleLabel = state.expSelectedCat === 'ALL' ? '全部類別' : state.expSelectedCat;
       document.getElementById('expDetailTitle').textContent = `支出明細：${titleLabel}`;
 
-      const hasData = state.hasUploadedCsv;
+      const hasData = state.rawRows.length > 0;
       document.getElementById('expEmptyState').classList.toggle('hidden', hasData);
       document.getElementById('expDetailRows').classList.toggle('hidden', !hasData);
       document.getElementById('expControls').classList.toggle('hidden', !hasData);
@@ -1079,7 +1204,7 @@
       }
 
       if (!hasData) {
-        document.getElementById('expDetailSubtitle').textContent = '請匯入 CSV 檔案以檢視所有支出明細與描述';
+        document.getElementById('expDetailSubtitle').textContent = '點選上方分類或膠囊按鈕可即時篩選';
         return;
       }
 
@@ -1108,21 +1233,32 @@
         ? `<div class="py-6 text-center text-sm text-zinc-500">找不到符合條件的支出明細</div>`
         : filtered.map(r => `
           <div class="rounded-xl border border-zinc-800/70 bg-zinc-950/70 px-3.5 py-2.5 space-y-1.5">
-            <div class="flex items-start justify-between gap-3">
-              <div class="min-w-0">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="text-sm font-semibold text-white truncate">${r._mainCategory}${r._subCategory ? ` · ${r._subCategory}` : ''}</span>
                   ${r._name ? `<span class="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">${r._name}</span>` : ''}
-                  ${r._merchant ? `<span class="rounded bg-yellow-300/15 border border-yellow-300/30 px-1.5 py-0.5 text-[10px] font-medium text-yellow-200">${r._merchant}</span>` : ''}
                   ${r._account ? `<span class="rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] text-zinc-400">${r._account}</span>` : ''}
                 </div>
                 <div class="text-[11px] text-zinc-400 truncate mt-0.5">${r._date}${r._time ? ` ${r._time}` : ''}</div>
               </div>
-              <div class="text-sm font-bold text-moze-yellow tabular-nums whitespace-nowrap shrink-0">${formatMoney(-Math.abs(r._amount), true)}</div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="text-sm font-bold text-moze-yellow tabular-nums whitespace-nowrap">${formatMoney(-Math.abs(r._amount), true)}</div>
+                <button data-delete-id="${r._id}" type="button" aria-label="刪除"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-500/15 hover:text-red-400 active:scale-90 transition">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </div>
             </div>
             ${r._note ? `<div class="rounded-lg border border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-200 whitespace-pre-line leading-relaxed">${r._note}</div>` : ''}
           </div>
         `).join('');
+
+      rowsEl.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', () => deleteRecordById(btn.getAttribute('data-delete-id')));
+      });
     }
 
     function handleCsvUpload(file) {
@@ -1133,9 +1269,6 @@
         newline: '',
         complete: function (results) {
           const parsed = [];
-          const yearsSet = new Set();
-          const monthsSet = new Set();
-
           results.data.forEach((raw) => {
             const recordType = String(raw['記錄類型'] || raw['類型'] || '').trim();
             const rawName = String(raw['名稱'] || raw['備註'] || '').trim();
@@ -1164,16 +1297,12 @@
               return;
             }
 
-            const year = dateStr.slice(0, 4);
-            const month = `${dateStr.slice(0, 4)}-${dateStr.slice(5, 7)}`;
-            yearsSet.add(year);
-            monthsSet.add(month);
-
             parsed.push({
+              _id: genId(),
               _date: dateStr,
               _time: timeStr,
-              _year: year,
-              _month: month,
+              _year: dateStr.slice(0, 4),
+              _month: `${dateStr.slice(0, 4)}-${dateStr.slice(5, 7)}`,
               _type: type,
               _amount: Math.abs(amt),
               _mainCategory: mainCat,
@@ -1193,26 +1322,11 @@
             return;
           }
 
-          state.hasUploadedCsv = true;
           state.rawRows = parsed;
-          state.availableYears = Array.from(yearsSet).sort();
-          state.availableMonths = Array.from(monthsSet).sort();
-          state.selectedYear = state.availableYears.includes('2026')
-            ? '2026'
-            : state.availableYears[state.availableYears.length - 1];
-          state.selectedMonth = state.availableMonths[state.availableMonths.length - 1];
-
-          const cached = saveToLocalCache(
-            file.name,
-            parsed,
-            state.availableYears,
-            state.availableMonths,
-            state.selectedYear,
-            state.selectedMonth
-          );
-
-          document.getElementById('dataSourceBadge').textContent = `已匯入 ${file.name}（${parsed.length.toLocaleString()} 筆）`;
-          document.getElementById('exportBar').classList.remove('hidden');
+          state.sourceLabel = `已匯入 ${file.name}`;
+          rebuildPeriodsFromRows();
+          updateBadgeAndExportBar();
+          const cached = saveCurrentStateToCache();
           showToast(cached
             ? `成功匯入並記住 ${parsed.length.toLocaleString()} 筆紀錄！`
             : `成功匯入 ${parsed.length.toLocaleString()} 筆紀錄！`
@@ -1224,8 +1338,8 @@
     }
 
     function exportCsv() {
-      if (!state.hasUploadedCsv || state.rawRows.length === 0) {
-        showToast('尚無可匯出的 CSV 資料', '⚠️');
+      if (state.rawRows.length === 0) {
+        showToast('尚無可匯出的資料', '⚠️');
         return;
       }
       const rows = state.rawRows.map(r => ({
@@ -1239,12 +1353,12 @@
         '子類別': r._subCategory,
         '金額': r._type === '支出' ? -Math.abs(r._amount) : Math.abs(r._amount),
         '名稱': r._name,
-        '商家': r._merchant,
-        '帳戶': r._account,
-        '專案': r._project,
-        '標籤': r._tag,
-        '對象': r._target,
-        '描述': r._note,
+        '商家': r._merchant || '',
+        '帳戶': r._account || '',
+        '專案': r._project || '',
+        '標籤': r._tag || '',
+        '對象': r._target || '',
+        '描述': r._note || '',
       }));
       const csv = Papa.unparse(rows);
       const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -1256,9 +1370,116 @@
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast('已匯出包含完整分類與描述的 CSV');
+      showToast(`已匯出 ${rows.length.toLocaleString()} 筆 CSV`);
     }
 
+    // =========================================================
+    // 新增收支彈窗邏輯
+    // =========================================================
+    function setModalType(type) {
+      state.modalType = type;
+      const expBtn = document.getElementById('modalTypeExpenseBtn');
+      const incBtn = document.getElementById('modalTypeIncomeBtn');
+      const saveBtn = document.getElementById('saveRecordBtn');
+      const listEl = document.getElementById('mainCatOptions');
+
+      if (type === '支出') {
+        expBtn.className = 'rounded-xl bg-moze-yellow py-2 text-sm font-bold text-black transition';
+        incBtn.className = 'rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition';
+        saveBtn.className = 'w-full rounded-2xl bg-moze-yellow py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition';
+        saveBtn.textContent = '儲存這筆支出';
+        listEl.innerHTML = DEFAULT_EXP_CATS.map(c => `<option value="${c}">`).join('');
+      } else {
+        incBtn.className = 'rounded-xl bg-moze-blue py-2 text-sm font-bold text-black transition';
+        expBtn.className = 'rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition';
+        saveBtn.className = 'w-full rounded-2xl bg-moze-blue py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition';
+        saveBtn.textContent = '儲存這筆收入';
+        listEl.innerHTML = DEFAULT_INC_CATS.map(c => `<option value="${c}">`).join('');
+      }
+    }
+
+    function openAddModal() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+
+      document.getElementById('recDate').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('recTime').value = `${hh}:${min}`;
+      document.getElementById('recAmount').value = '';
+      document.getElementById('recMainCat').value = '';
+      document.getElementById('recSubCat').value = '';
+      document.getElementById('recName').value = '';
+      document.getElementById('recAccount').value = '';
+      document.getElementById('recNote').value = '';
+
+      setModalType(state.activeTab === 'income' ? '收入' : '支出');
+      const modal = document.getElementById('addRecordModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAddModal() {
+      const modal = document.getElementById('addRecordModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+    document.getElementById('modalTypeExpenseBtn').addEventListener('click', () => setModalType('支出'));
+    document.getElementById('modalTypeIncomeBtn').addEventListener('click', () => setModalType('收入'));
+    document.getElementById('addRecordModal').addEventListener('click', (e) => {
+      if (e.target.id === 'addRecordModal') closeAddModal();
+    });
+
+    document.getElementById('addRecordForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawDate = document.getElementById('recDate').value;
+      const amt = parseNumber(document.getElementById('recAmount').value);
+      const mainCat = document.getElementById('recMainCat').value.trim();
+      if (!rawDate || amt <= 0 || !mainCat) {
+        showToast('請填寫日期、大於 0 的金額與主類別', '⚠️');
+        return;
+      }
+
+      const dateStr = normalizeDate(rawDate);
+      const newRec = {
+        _id: genId(),
+        _date: dateStr,
+        _time: document.getElementById('recTime').value.trim(),
+        _year: dateStr.slice(0, 4),
+        _month: `${dateStr.slice(0, 4)}-${dateStr.slice(5, 7)}`,
+        _type: state.modalType,
+        _amount: Math.abs(amt),
+        _mainCategory: mainCat,
+        _subCategory: document.getElementById('recSubCat').value.trim(),
+        _name: document.getElementById('recName').value.trim(),
+        _merchant: '',
+        _account: document.getElementById('recAccount').value.trim(),
+        _project: '',
+        _tag: '',
+        _target: '',
+        _note: document.getElementById('recNote').value.trim(),
+      };
+
+      state.rawRows.push(newRec);
+      if (!state.sourceLabel) state.sourceLabel = '本機記帳資料';
+      state.selectedYear = newRec._year;
+      state.selectedMonth = newRec._month;
+      rebuildPeriodsFromRows();
+      updateBadgeAndExportBar();
+      saveCurrentStateToCache();
+      closeAddModal();
+      showToast(`已新增一筆${newRec._type}：${formatMoney(newRec._amount)}`);
+      renderAll();
+    });
+
+    // =========================================================
+    // 導覽與控制事件
+    // =========================================================
     function switchTab(tabName) {
       state.activeTab = tabName;
       document.querySelectorAll('.tab-btn').forEach(btn => {
@@ -1294,14 +1515,14 @@
     });
     document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
     document.getElementById('clearCacheBtn').addEventListener('click', () => {
-      if (confirm('確定要清除手機上暫存的 CSV 紀錄嗎？')) {
+      if (confirm('確定要清除手機上暫存的所有紀錄嗎？')) {
         clearLocalCache();
       }
     });
 
     document.getElementById('togglePeriodModeBtn').addEventListener('click', () => {
-      if (!state.hasUploadedCsv) {
-        showToast('請先匯入 CSV 以切換年度與月度報表', 'ℹ️');
+      if (!state.rawRows.length) {
+        showToast('請先新增一筆紀錄或匯入 CSV', 'ℹ️');
         return;
       }
       state.periodMode = state.periodMode === 'year' ? 'month' : 'year';
@@ -1309,10 +1530,7 @@
     });
 
     document.getElementById('prevPeriodBtn').addEventListener('click', () => {
-      if (!state.hasUploadedCsv) {
-        showToast('請先匯入 CSV 以切換年份與月份', 'ℹ️');
-        return;
-      }
+      if (!state.rawRows.length) return;
       if (state.periodMode === 'year') {
         const idx = state.availableYears.indexOf(state.selectedYear);
         if (idx > 0) state.selectedYear = state.availableYears[idx - 1];
@@ -1324,10 +1542,7 @@
     });
 
     document.getElementById('nextPeriodBtn').addEventListener('click', () => {
-      if (!state.hasUploadedCsv) {
-        showToast('請先匯入 CSV 以切換年份與月份', 'ℹ️');
-        return;
-      }
+      if (!state.rawRows.length) return;
       if (state.periodMode === 'year') {
         const idx = state.availableYears.indexOf(state.selectedYear);
         if (idx < state.availableYears.length - 1) state.selectedYear = state.availableYears[idx + 1];
@@ -1412,7 +1627,7 @@
     window.addEventListener('DOMContentLoaded', () => {
       const restored = loadFromLocalCache();
       renderAll();
-      if (restored) showToast('已自動還原上次匯入的 CSV 資料', '✓');
+      if (restored) showToast('已自動還原上次的帳務資料', '✓');
     });
   </script>
 </body>
