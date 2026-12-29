@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <!-- iOS PWA 全螢幕與深色狀態列設定 -->
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="MOZE 報表" />
+  <meta name="theme-color" content="#000000" />
+  <title>MOZE 年度與月度記帳報表</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Chart.js -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- PapaParse for client-side CSV parsing -->
+  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+  <!-- Google Fonts: Inter & Noto Sans TC -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+          },
+          colors: {
+            moze: {
+              bg: '#000000',
+              card: '#121216',
+              cardSoft: '#191920',
+              border: '#23232c',
+              yellow: '#f9ef7c',
+              blue: '#5ad2f4',
+              netBlue: '#60b0f4',
+              pink: '#e57b92',
+              green: '#82d1a0',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      background-color: #000000;
+      color: #f4f4f5;
+      -webkit-font-smoothing: antialiased;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: calc(6.5rem + env(safe-area-inset-bottom));
+    }
+    .tab-active {
+      color: #ffffff;
+      border-bottom: 3px solid #5ad2f4;
+    }
+    .tab-inactive {
+      color: #8a8a96;
+      border-bottom: 3px solid transparent;
+    }
+    .tab-inactive:hover {
+      color: #e4e4e7;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .ring-svg circle.progress {
+      transition: stroke-dashoffset 0.7s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .chip-active {
+      background-color: #5ad2f4;
+      color: #000000;
+      border-color: #5ad2f4;
+    }
+    .chip-active-exp {
+      background-color: #f9ef7c;
+      color: #000000;
+      border-color: #f9ef7c;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-black text-zinc-100 selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- 頂部通知 Toast -->
+  <div id="toast" class="fixed top-12 right-4 z-50 hidden max-w-sm rounded-2xl border border-zinc-700 bg-zinc-900/95 px-4 py-3 text-sm text-white shadow-2xl backdrop-blur-md transition-all">
+    <div class="flex items-center gap-2.5">
+      <span id="toastIcon" class="text-base">✓</span>
+      <span id="toastMsg">已完成操作</span>
+    </div>
+  </div>
+
+  <!-- 隱藏的 CSV 上傳欄位 -->
+  <input id="csvFileInput" type="file" accept=".csv" class="hidden" />
+
+  <!-- 右下角「+ 新增收支」懸浮按鈕 -->
+  <button id="openAddModalBtn"
+    class="fixed right-5 z-40 flex items-center gap-1.5 rounded-full bg-moze-blue px-4 py-3 text-sm font-bold text-black shadow-2xl shadow-cyan-500/30 hover:opacity-95 active:scale-95 transition"
+    style="bottom: calc(1.25rem + env(safe-area-inset-bottom));">
+    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+    </svg>
+    <span>新增收支</span>
+  </button>
+
+  <!-- 新增收支彈窗 Modal -->
+  <div id="addRecordModal" class="fixed inset-0 z-50 hidden items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4">
+    <div class="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl border border-zinc-800 bg-moze-card p-5 space-y-4 max-h-[90vh] overflow-y-auto"
+         style="padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));">
+      <div class="flex items-center justify-between">
+        <h3 class="text-lg font-bold text-white">新增收支紀錄</h3>
+        <button id="closeAddModalBtn" type="button" class="flex h-8 w-8 items-center justify-center rounded-full bg-zinc-800 text-zinc-300 hover:bg-zinc-700">✕</button>
+      </div>
+
+      <!-- 收入 / 支出 切換 -->
+      <div class="grid grid-cols-2 gap-2 rounded-2xl bg-zinc-900 p-1">
+        <button id="modalTypeExpenseBtn" type="button"
+          class="rounded-xl bg-moze-yellow py-2 text-sm font-bold text-black transition">
+          支出
+        </button>
+        <button id="modalTypeIncomeBtn" type="button"
+          class="rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition">
+          收入
+        </button>
+      </div>
+
+      <form id="addRecordForm" class="space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">日期 *</label>
+            <input id="recDate" type="date" required
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">時間</label>
+            <input id="recTime" type="time"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">金額 *</label>
+          <input id="recAmount" type="number" inputmode="decimal" step="any" min="0" placeholder="例如：150" required
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2.5 text-base font-bold text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">主類別 *</label>
+            <input id="recMainCat" type="text" list="mainCatOptions" placeholder="例如：飲食" required
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+            <datalist id="mainCatOptions"></datalist>
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">子類別</label>
+            <input id="recSubCat" type="text" placeholder="例如：午餐"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">名稱</label>
+            <input id="recName" type="text" placeholder="例如：便當"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+          <div>
+            <label class="block text-xs text-zinc-400 mb-1">帳戶</label>
+            <input id="recAccount" type="text" placeholder="例如：現金 / 信用卡"
+              class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs text-zinc-400 mb-1">備註 / 描述</label>
+          <textarea id="recNote" rows="2" placeholder="可選填..."
+            class="w-full rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-2 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none resize-none"></textarea>
+        </div>
+
+        <button id="saveRecordBtn" type="submit"
+          class="w-full rounded-2xl bg-moze-yellow py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition">
+          儲存這筆支出
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 主容器 -->
+  <div class="mx-auto w-full max-w-3xl px-4 pt-5 sm:px-6">
+
+    <!-- 頂部 Header -->
+    <header class="space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <button id="togglePeriodModeBtn"
+          class="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-800 bg-moze-card px-3.5 py-2 text-xs sm:text-sm font-semibold text-zinc-200 hover:bg-zinc-800 active:scale-95 transition whitespace-nowrap">
+          <svg class="h-4 w-4 text-zinc-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 13h2v8H3v-8zm6-5h2v13H9V8zm6-4h2v17h-2V4zm6 7h2v10h-2V11z"/>
+          </svg>
+          <span id="periodModeLabel">年度</span>
+        </button>
+
+        <div class="text-center min-w-0">
+          <h1 id="reportTitle" class="text-lg sm:text-2xl font-bold tracking-wide text-white truncate">年度報表</h1>
+          <p id="dataSourceBadge" class="text-[11px] text-zinc-400 truncate">尚未匯入 CSV（本機記帳模式）</p>
+        </div>
+
+        <button id="importCsvBtn"
+          class="flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-500/40 bg-cyan-500/10 px-3.5 py-2 text-xs sm:text-sm font-semibold text-cyan-300 hover:bg-cyan-500/20 active:scale-95 transition whitespace-nowrap">
+          <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 12V4m0 0l-4 4m4-4l4 4"/>
+          </svg>
+          <span>匯入 CSV</span>
+        </button>
+      </div>
+
+      <!-- 匯出與清除暫存按鈕列 -->
+      <div id="exportBar" class="hidden flex justify-end gap-2">
+        <button id="clearCacheBtn"
+          class="flex shrink-0 items-center gap-1.5 rounded-full border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 hover:bg-red-500/20 active:scale-95 transition whitespace-nowrap">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+          </svg>
+          <span>清除暫存</span>
+        </button>
+        <button id="exportCsvBtn"
+          class="flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 active:scale-95 transition whitespace-nowrap">
+          <svg class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0 0l-4-4m4 4l4-4"/>
+          </svg>
+          <span>匯出 CSV</span>
+        </button>
+      </div>
+
+      <!-- 日期區間切換條 -->
+      <div class="flex items-center justify-between rounded-2xl border border-moze-border bg-moze-card px-3 py-2.5 sm:px-5">
+        <button id="prevPeriodBtn"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white active:scale-95 transition"
+          aria-label="上一個期間">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/>
+          </svg>
+        </button>
+
+        <span id="dateRangeDisplay" class="text-sm sm:text-lg font-semibold tracking-wider text-white tabular-nums whitespace-nowrap">
+          請先匯入或新增紀錄
+        </span>
+
+        <button id="nextPeriodBtn"
+          class="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-zinc-400 hover:bg-zinc-800 hover:text-white active:scale-95 transition"
+          aria-label="下一個期間">
+          <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+          </svg>
+        </button>
+      </div>
+
+      <nav class="grid grid-cols-3 border-b border-zinc-800">
+        <button data-tab="overview" class="tab-btn tab-active py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">總覽</button>
+        <button data-tab="income" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">收入</button>
+        <button data-tab="expense" class="tab-btn tab-inactive py-2.5 text-center text-sm font-semibold transition whitespace-nowrap">支出</button>
+      </nav>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="mt-4 space-y-4">
+
+      <!-- ==================== TAB 1: 總覽 ==================== -->
+      <section id="tab-overview" class="space-y-4">
+        <div id="ovEmptyBanner" class="rounded-3xl border border-dashed border-zinc-700 bg-moze-card/70 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <p class="text-sm font-semibold text-white">尚未有任何帳務資料</p>
+            <p class="text-xs text-zinc-400 mt-0.5">你可以直接點右下角「+ 新增收支」記帳，或匯入 MOZE CSV。所有資料都會自動存在本機瀏覽器。</p>
+          </div>
+          <div class="flex gap-2 shrink-0">
+            <button data-trigger-import class="rounded-full border border-zinc-700 bg-zinc-900 px-3.5 py-2 text-xs font-semibold text-zinc-200 hover:bg-zinc-800 whitespace-nowrap">匯入 CSV</button>
+          </div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-4 sm:p-5 space-y-3">
+          <button id="ovGoIncomeBtn"
+            class="group w-full rounded-2xl border border-transparent bg-moze-cardSoft/70 p-3 sm:p-4 text-left hover:border-cyan-500/40 hover:bg-moze-cardSoft active:scale-[0.99] transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-sm sm:text-base font-semibold text-white whitespace-nowrap">總收入</span>
+                <span id="ovIncomeCount" class="inline-flex min-w-[28px] items-center justify-center rounded-full bg-moze-blue px-1.5 py-0.5 text-[11px] font-bold text-black tabular-nums whitespace-nowrap">0</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <span id="ovIncomeAmt" class="text-base sm:text-lg font-bold text-moze-blue tabular-nums whitespace-nowrap">$0</span>
+                <svg class="h-3.5 w-3.5 text-zinc-500 group-hover:text-cyan-300 transition shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+            </div>
+            <div class="mt-2.5 h-2 w-full rounded-full bg-zinc-900 overflow-hidden">
+              <div id="ovIncomeBar" class="h-full rounded-full bg-moze-blue transition-all duration-700" style="width: 0%;"></div>
+            </div>
+          </button>
+
+          <button id="ovGoExpenseBtn"
+            class="group w-full rounded-2xl border border-transparent bg-moze-cardSoft/70 p-3 sm:p-4 text-left hover:border-yellow-300/40 hover:bg-moze-cardSoft active:scale-[0.99] transition">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-sm sm:text-base font-semibold text-white whitespace-nowrap">總支出</span>
+                <span id="ovExpenseCount" class="inline-flex min-w-[28px] items-center justify-center rounded-full bg-moze-yellow px-1.5 py-0.5 text-[11px] font-bold text-black tabular-nums whitespace-nowrap">0</span>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <span id="ovExpenseAmt" class="text-base sm:text-lg font-bold text-moze-yellow tabular-nums whitespace-nowrap">$0</span>
+                <svg class="h-3.5 w-3.5 text-zinc-500 group-hover:text-yellow-300 transition shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/>
+                </svg>
+              </div>
+            </div>
+            <div class="mt-2.5 h-2 w-full rounded-full bg-zinc-900 overflow-hidden">
+              <div id="ovExpenseBar" class="h-full rounded-full bg-moze-yellow transition-all duration-700" style="width: 0%;"></div>
+            </div>
+          </button>
+
+          <div class="border-t border-zinc-800/90 pt-3 px-1">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-sm sm:text-base font-bold text-white whitespace-nowrap">淨結餘</span>
+                <span id="ovNetCount" class="inline-flex min-w-[28px] items-center justify-center rounded-full bg-moze-netBlue px-1.5 py-0.5 text-[11px] font-bold text-black tabular-nums whitespace-nowrap">0</span>
+              </div>
+              <span id="ovNetAmt" class="text-base sm:text-lg font-bold text-moze-netBlue tabular-nums whitespace-nowrap shrink-0">$0</span>
+            </div>
+            <p class="mt-1 text-right text-[11px] text-zinc-500 tabular-nums whitespace-nowrap">
+              收入 − 支出｜儲蓄率 <span id="ovSavingsRate" class="text-zinc-300 font-semibold">0.0%</span>
+            </p>
+          </div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg sm:text-xl font-bold text-white whitespace-nowrap">支出 TOP 3 類別</h2>
+            <button data-jump="expense" class="text-xs font-semibold text-moze-yellow hover:underline whitespace-nowrap">查看全部 ›</button>
+          </div>
+          <div id="ovExpenseTop3Grid" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg sm:text-xl font-bold text-white whitespace-nowrap">收入 TOP 3 來源</h2>
+            <button data-jump="income" class="text-xs font-semibold text-moze-blue hover:underline whitespace-nowrap">查看全部 ›</button>
+          </div>
+          <div id="ovIncomeTop3Grid" class="grid grid-cols-3 gap-2.5 sm:gap-4"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 收入 ==================== -->
+      <section id="tab-income" class="hidden space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-white">收入分析</h2>
+            <p id="incSummaryText" class="text-xs text-zinc-400 tabular-nums mt-0.5 whitespace-nowrap">共 0 筆 · $0</p>
+          </div>
+          <div class="flex shrink-0 items-center rounded-full border border-zinc-800 bg-moze-card p-1">
+            <button id="incModeSummaryBtn" class="rounded-full bg-moze-blue px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">收入類別</button>
+            <button id="incModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">原始子類別</button>
+          </div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5 space-y-5">
+          <div class="relative mx-auto h-64 w-full max-w-xs sm:h-72">
+            <canvas id="incomeDoughnutChart"></canvas>
+            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+              <span id="incCenterLabel" class="text-xs font-medium text-zinc-400 truncate max-w-[140px]">總收入</span>
+              <span id="incCenterTotal" class="mt-0.5 text-lg sm:text-xl font-bold text-moze-blue tabular-nums whitespace-nowrap">$0</span>
+              <span id="incCenterSub" class="mt-0.5 text-[11px] font-medium text-zinc-400 tabular-nums whitespace-nowrap">共 0 筆</span>
+            </div>
+          </div>
+
+          <div id="incChipsRow" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+          <div id="incCategoriesList" class="space-y-2.5"></div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 id="incDetailTitle" class="text-base sm:text-lg font-bold text-white">收入明細：全部類別</h3>
+              <p id="incDetailSubtitle" class="text-xs text-zinc-400 mt-0.5">點選上方分類或膠囊按鈕可即時篩選</p>
+            </div>
+            <div id="incControls" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <input id="incSearchInput" type="text" placeholder="搜尋備註、名稱、帳戶..."
+                class="flex-1 min-w-[140px] sm:w-48 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-cyan-400 focus:outline-none" />
+              <div class="flex shrink-0 items-center rounded-xl border border-zinc-700 bg-zinc-900 p-0.5">
+                <button id="incSortDateBtn" type="button" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap">時間 ↓</button>
+                <button id="incSortAmtBtn" type="button" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap">金額</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="incEmptyState" class="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-6 text-center">
+            <p class="text-sm font-medium text-zinc-200">尚無收入明細</p>
+            <p class="mt-1 text-xs text-zinc-500">可點右下角「+ 新增收支」或匯入 MOZE CSV</p>
+          </div>
+
+          <div id="incDetailRows" class="hidden space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 支出 ==================== -->
+      <section id="tab-expense" class="hidden space-y-5">
+        <div class="flex items-center justify-between gap-3">
+          <div>
+            <h2 class="text-xl font-bold text-white">支出分析</h2>
+            <p id="expSummaryText" class="text-xs text-zinc-400 tabular-nums mt-0.5 whitespace-nowrap">共 0 筆 · $0</p>
+          </div>
+          <div class="flex shrink-0 items-center rounded-full border border-zinc-800 bg-moze-card p-1">
+            <button id="expModeSummaryBtn" class="rounded-full bg-moze-yellow px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap">支出大分類</button>
+            <button id="expModeRawBtn" class="rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap">原始主類別</button>
+          </div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5 space-y-5">
+          <div class="relative mx-auto h-64 w-full max-w-xs sm:h-72">
+            <canvas id="expenseDoughnutChart"></canvas>
+            <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-6 text-center">
+              <span id="expCenterLabel" class="text-xs font-medium text-zinc-400 truncate max-w-[140px]">總支出</span>
+              <span id="expCenterTotal" class="mt-0.5 text-lg sm:text-xl font-bold text-moze-yellow tabular-nums whitespace-nowrap">$0</span>
+              <span id="expCenterSub" class="mt-0.5 text-[11px] font-medium text-zinc-400 tabular-nums whitespace-nowrap">共 0 筆</span>
+            </div>
+          </div>
+
+          <div id="expChipsRow" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1"></div>
+          <div id="expCategoriesList" class="space-y-2.5"></div>
+        </div>
+
+        <div id="expSubBreakdownCard" class="hidden rounded-3xl border border-moze-border bg-moze-card p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 id="expSubBreakdownTitle" class="text-base font-bold text-white">子類別組成</h3>
+            <span id="expSubBreakdownTotal" class="text-sm font-bold text-moze-yellow tabular-nums whitespace-nowrap"></span>
+          </div>
+          <div id="expSubBreakdownList" class="space-y-2"></div>
+        </div>
+
+        <div class="rounded-3xl border border-moze-border bg-moze-card p-5 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h3 id="expDetailTitle" class="text-base sm:text-lg font-bold text-white">支出明細：全部類別</h3>
+              <p id="expDetailSubtitle" class="text-xs text-zinc-400 mt-0.5">點選上方分類或膠囊按鈕可即時篩選</p>
+            </div>
+            <div id="expControls" class="hidden flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <input id="expSearchInput" type="text" placeholder="搜尋備註、名稱、帳戶..."
+                class="flex-1 min-w-[140px] sm:w-48 rounded-xl border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-sm text-white placeholder-zinc-500 focus:border-yellow-300 focus:outline-none" />
+              <div class="flex shrink-0 items-center rounded-xl border border-zinc-700 bg-zinc-900 p-0.5">
+                <button id="expSortDateBtn" type="button" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap">時間 ↓</button>
+                <button id="expSortAmtBtn" type="button" class="rounded-lg px-2.5 py-1 text-xs font-semibold transition whitespace-nowrap">金額</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="expEmptyState" class="rounded-2xl border border-dashed border-zinc-700 bg-zinc-950/60 p-6 text-center">
+            <p class="text-sm font-medium text-zinc-200">尚無支出明細</p>
+            <p class="mt-1 text-xs text-zinc-500">可點右下角「+ 新增收支」或匯入 MOZE CSV</p>
+          </div>
+
+          <div id="expDetailRows" class="hidden space-y-2 max-h-96 overflow-y-auto pr-1"></div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'moze_report_cached_csv_v1';
+
+    function genId() {
+      return 'rec_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function ensureRowIds(rows) {
+      return rows.map(r => (r._id ? r : { ...r, _id: genId() }));
+    }
+
+    function rebuildPeriodsFromRows() {
+      const yearsSet = new Set();
+      const monthsSet = new Set();
+      state.rawRows.forEach(r => {
+        if (r._year) yearsSet.add(r._year);
+        if (r._month) monthsSet.add(r._month);
+      });
+      state.availableYears = Array.from(yearsSet).sort();
+      state.availableMonths = Array.from(monthsSet).sort();
+      if (!state.availableYears.includes(state.selectedYear)) {
+        state.selectedYear = state.availableYears[state.availableYears.length - 1] || '';
+      }
+      if (!state.availableMonths.includes(state.selectedMonth)) {
+        state.selectedMonth = state.availableMonths[state.availableMonths.length - 1] || '';
+      }
+    }
+
+    function updateBadgeAndExportBar() {
+      const hasData = state.rawRows.length > 0;
+      state.hasUploadedCsv = hasData;
+      document.getElementById('exportBar').classList.toggle('hidden', !hasData);
+      if (!hasData) {
+        document.getElementById('dataSourceBadge').textContent = '尚未匯入 CSV（本機記帳模式）';
+      } else {
+        const label = state.sourceLabel || '本機紀錄';
+        document.getElementById('dataSourceBadge').textContent = `${label}（${state.rawRows.length.toLocaleString()} 筆）`;
+      }
+    }
+
+    function saveCurrentStateToCache() {
+      try {
+        const payload = {
+          fileName: state.sourceLabel || '本機記帳資料',
+          savedAt: new Date().toLocaleString('zh-TW'),
+          rows: state.rawRows,
+          years: state.availableYears,
+          months: state.availableMonths,
+          selectedYear: state.selectedYear,
+          selectedMonth: state.selectedMonth
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        return true;
+      } catch (err) {
+        console.warn('localStorage 儲存失敗:', err);
+        showToast('資料量過大，無法自動暫存於瀏覽器', '⚠️');
+        return false;
+      }
+    }
+
+    function loadFromLocalCache() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const payload = JSON.parse(raw);
+        if (!payload || !Array.isArray(payload.rows) || payload.rows.length === 0) return false;
+
+        state.rawRows = ensureRowIds(payload.rows);
+        state.sourceLabel = payload.fileName || '本機記帳資料';
+        rebuildPeriodsFromRows();
+        if (payload.selectedYear && state.availableYears.includes(payload.selectedYear)) {
+          state.selectedYear = payload.selectedYear;
+        }
+        if (payload.selectedMonth && state.availableMonths.includes(payload.selectedMonth)) {
+          state.selectedMonth = payload.selectedMonth;
+        }
+        updateBadgeAndExportBar();
+        return true;
+      } catch (err) {
+        console.warn('讀取本機暫存失敗:', err);
+        return false;
+      }
+    }
+
+    function clearLocalCache() {
+      localStorage.removeItem(STORAGE_KEY);
+      state.rawRows = [];
+      state.sourceLabel = '';
+      state.availableYears = [];
+      state.availableMonths = [];
+      state.selectedYear = '';
+      state.selectedMonth = '';
+      state.periodMode = 'year';
+      state.incSelectedCat = 'ALL';
+      state.expSelectedCat = 'ALL';
+      updateBadgeAndExportBar();
+      showToast('已清除本機所有紀錄與暫存', '🗑️');
+      renderAll();
+    }
+
+    function deleteRecordById(id) {
+      if (!confirm('確定要刪除這筆紀錄嗎？')) return;
+      state.rawRows = state.rawRows.filter(r => r._id !== id);
+      rebuildPeriodsFromRows();
+      updateBadgeAndExportBar();
+      if (state.rawRows.length === 0) {
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        saveCurrentStateToCache();
+      }
+      showToast('已刪除該筆紀錄', '🗑️');
+      renderAll();
+    }
+
+    const INCOME_COLORS = ['#5ad2f4', '#38bdf8', '#818cf8', '#82d1a0', '#c084fc', '#fbbf24', '#f472b6', '#2dd4bf'];
+    const EXPENSE_COLORS = ['#e57b92', '#9bc17c', '#c84b31', '#f9ef7c', '#5ad2f4', '#9fa8e6', '#f4a261', '#2a9d8f', '#c084fc', '#fb7185', '#38bdf8', '#a3e635', '#facc15'];
+
+    const DEFAULT_EXP_CATS = ['飲食', '交通', '購物', '生活', '家庭', '個人', '娛樂', '家居', '醫療', '貸款', '稅金', '保險', '學習'];
+    const DEFAULT_INC_CATS = ['薪資', '獎金', '股息', '股票', '利息', '信用卡回饋', '其他'];
+
+    function mapIncomeCategory(subCat, name) {
+      const text = `${subCat || ''} ${name || ''}`;
+      if (text.includes('薪水') || text.includes('薪資')) return '薪資';
+      if (text.includes('股票') || text.includes('配股') || text.includes('股息') || text.includes('投資') || text.includes('信託買股') || text.includes('折讓')) return '股票與投資';
+      if (text.includes('獎金')) return '獎金';
+      if (text.includes('利息')) return '利息';
+      return '回饋與其他';
+    }
+
+    const EXPENSE_GROUP_MAP = {
+      '貸款': '財務與保險稅',
+      '稅金': '財務與保險稅',
+      '保險': '財務與保險稅',
+      '購物': '購物消費',
+      '生活': '生活與家庭',
+      '家庭': '生活與家庭',
+      '個人': '個人與娛樂',
+      '娛樂': '個人與娛樂',
+      '學習': '個人與娛樂',
+      '飲食': '日常飲食',
+      '交通': '交通出行',
+      '家居': '居住與家居',
+      '醫療': '醫療健康',
+    };
+
+    function mapExpenseCategory(mainCat) {
+      const k = (mainCat || '').trim();
+      return EXPENSE_GROUP_MAP[k] || k || '其他';
+    }
+
+    const EMPTY_DATA = {
+      dateRange: '請先匯入或新增紀錄',
+      income: { totalCount: 0, totalAmount: 0, categories: [] },
+      expense: { totalCount: 0, totalAmount: 0, categories: [] },
+      periodRows: []
+    };
+
+    const state = {
+      activeTab: 'overview',
+      periodMode: 'year',
+      hasUploadedCsv: false,
+      sourceLabel: '',
+      rawRows: [],
+      availableYears: [],
+      availableMonths: [],
+      selectedYear: '',
+      selectedMonth: '',
+
+      modalType: '支出',
+
+      incMode: 'summary',
+      incSelectedCat: 'ALL',
+      incSearch: '',
+      incSortBy: 'date',
+      incSortDir: 'desc',
+
+      expMode: 'summary',
+      expSelectedCat: 'ALL',
+      expSearch: '',
+      expSortBy: 'date',
+      expSortDir: 'desc',
+    };
+
+    let incomeChart = null;
+    let expenseChart = null;
+
+    function formatMoney(num, showSign = false) {
+      if (!num) return '$0';
+      const absVal = Math.round(Math.abs(num)).toLocaleString('en-US');
+      if (num < 0) return `-$${absVal}`;
+      if (num > 0 && showSign) return `+$${absVal}`;
+      return `$${absVal}`;
+    }
+
+    function showToast(msg, icon = '✓') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastMsg').textContent = msg;
+      document.getElementById('toastIcon').textContent = icon;
+      toast.classList.remove('hidden');
+      setTimeout(() => toast.classList.add('hidden'), 3000);
+    }
+
+    function parseNumber(val) {
+      if (typeof val === 'number') return val;
+      if (!val) return 0;
+      const n = parseFloat(String(val).replace(/[$,\s"]/g, ''));
+      return isNaN(n) ? 0 : n;
+    }
+
+    function normalizeDate(dateStr) {
+      if (!dateStr) return '';
+      const cleaned = String(dateStr).trim().replace(/-/g, '/');
+      const parts = cleaned.split('/');
+      if (parts.length >= 3) {
+        return `${parts[0]}/${parts[1].padStart(2, '0')}/${parts[2].slice(0, 2).padStart(2, '0')}`;
+      }
+      return cleaned;
+    }
+
+    function getPeriodRows() {
+      if (!state.rawRows.length) return [];
+      return state.rawRows.filter(r =>
+        state.periodMode === 'year' ? r._year === state.selectedYear : r._month === state.selectedMonth
+      );
+    }
+
+    function computeData() {
+      if (!state.rawRows.length) return EMPTY_DATA;
+
+      const rows = getPeriodRows();
+      const incMap = {};
+      const expMap = {};
+      const expChildrenMap = {};
+      let incTotalCount = 0, incTotalAmt = 0;
+      let expTotalCount = 0, expTotalAmt = 0;
+
+      rows.forEach(r => {
+        if (r._type === '收入') {
+          const amt = Math.abs(r._amount);
+          incTotalCount++;
+          incTotalAmt += amt;
+          const cat = state.incMode === 'summary'
+            ? mapIncomeCategory(r._subCategory, r._name)
+            : (r._subCategory || r._mainCategory || '其他');
+          if (!incMap[cat]) incMap[cat] = { name: cat, count: 0, amount: 0 };
+          incMap[cat].count++;
+          incMap[cat].amount += amt;
+        } else if (r._type === '支出') {
+          const amt = Math.abs(r._amount);
+          expTotalCount++;
+          expTotalAmt += amt;
+          const rawCat = r._mainCategory || '其他';
+          const cat = state.expMode === 'summary' ? mapExpenseCategory(rawCat) : rawCat;
+          if (!expMap[cat]) expMap[cat] = { name: cat, count: 0, amount: 0 };
+          expMap[cat].count++;
+          expMap[cat].amount += amt;
+
+          if (!expChildrenMap[cat]) expChildrenMap[cat] = {};
+          if (!expChildrenMap[cat][rawCat]) expChildrenMap[cat][rawCat] = { name: rawCat, count: 0, amount: 0 };
+          expChildrenMap[cat][rawCat].count++;
+          expChildrenMap[cat][rawCat].amount += amt;
+        }
+      });
+
+      const incCategories = Object.values(incMap)
+        .sort((a, b) => b.amount - a.amount)
+        .map(c => ({ ...c, pct: incTotalAmt > 0 ? Number(((c.amount / incTotalAmt) * 100).toFixed(1)) : 0 }));
+
+      const expCategories = Object.values(expMap)
+        .sort((a, b) => b.amount - a.amount)
+        .map(c => {
+          const childObjs = Object.values(expChildrenMap[c.name] || {})
+            .sort((a, b) => b.amount - a.amount)
+            .map(ch => ({ ...ch, pct: c.amount > 0 ? Number(((ch.amount / c.amount) * 100).toFixed(1)) : 0 }));
+          return {
+            ...c,
+            pct: expTotalAmt > 0 ? Number(((c.amount / expTotalAmt) * 100).toFixed(1)) : 0,
+            subLabel: childObjs.map(ch => ch.name).join('、'),
+            children: childObjs
+          };
+        });
+
+      let dateRange = '無資料';
+      if (state.periodMode === 'year' && state.selectedYear) {
+        dateRange = `${state.selectedYear}/01/01 - ${state.selectedYear}/12/31`;
+      } else if (state.selectedMonth) {
+        const [y, m] = state.selectedMonth.split('-');
+        const lastDay = new Date(Number(y), Number(m), 0).getDate();
+        dateRange = `${y}/${m}/01 - ${y}/${m}/${String(lastDay).padStart(2, '0')}`;
+      }
+
+      return {
+        dateRange,
+        income: { totalCount: incTotalCount, totalAmount: incTotalAmt, categories: incCategories },
+        expense: { totalCount: expTotalCount, totalAmount: expTotalAmt, categories: expCategories },
+        periodRows: rows
+      };
+    }
+
+    function renderAll() {
+      const data = computeData();
+      document.getElementById('ovEmptyBanner').classList.toggle('hidden', state.rawRows.length > 0);
+      document.getElementById('dateRangeDisplay').textContent = data.dateRange;
+      document.getElementById('reportTitle').textContent = state.periodMode === 'year' ? '年度報表' : '月度報表';
+      document.getElementById('periodModeLabel').textContent = state.periodMode === 'year' ? '年度' : '月度';
+
+      renderOverview(data);
+      renderIncomeTab(data.income, data.periodRows);
+      renderExpenseTab(data.expense, data.periodRows);
+    }
+
+    function renderRingGrid(containerId, items, colors, isExpense) {
+      const container = document.getElementById(containerId);
+      const top3 = items.slice(0, 3);
+      if (top3.length === 0) {
+        container.innerHTML = `<div class="col-span-3 py-6 text-center text-xs text-zinc-500">尚無資料</div>`;
+        return;
+      }
+
+      const radius = 40;
+      const circumference = 2 * Math.PI * radius;
+
+      container.innerHTML = top3.map((cat, idx) => {
+        const color = colors[idx % colors.length];
+        const dashOffset = circumference - (Math.min(cat.pct, 100) / 100) * circumference;
+        const amtText = isExpense ? formatMoney(-cat.amount, true) : formatMoney(cat.amount, true);
+        const amtColor = isExpense ? 'text-moze-yellow' : 'text-moze-blue';
+
+        return `
+          <div class="flex flex-col items-center rounded-2xl bg-moze-cardSoft/60 border border-zinc-800/60 px-2 py-2.5 sm:p-3">
+            <div class="relative h-16 w-16 sm:h-20 sm:w-20">
+              <svg class="ring-svg h-full w-full -rotate-90" viewBox="0 0 100 100">
+                <circle cx="50" cy="50" r="${radius}" fill="none" stroke="${color}" stroke-opacity="0.22" stroke-width="9"></circle>
+                <circle class="progress" cx="50" cy="50" r="${radius}" fill="none" stroke="${color}" stroke-width="9"
+                  stroke-linecap="round"
+                  stroke-dasharray="${circumference}"
+                  stroke-dashoffset="${dashOffset}"></circle>
+              </svg>
+              <div class="absolute inset-0 flex items-center justify-center">
+                <span class="text-[11px] sm:text-sm font-bold text-white tabular-nums whitespace-nowrap">${cat.pct}%</span>
+              </div>
+            </div>
+            <div class="mt-2 text-center w-full">
+              <div class="text-[11px] sm:text-xs font-bold text-white leading-tight break-words">${cat.name}</div>
+              <div class="mt-0.5 text-[11px] font-semibold ${amtColor} tabular-nums whitespace-nowrap">${amtText}</div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderOverview(data) {
+      const incAmt = data.income.totalAmount;
+      const expAmt = data.expense.totalAmount;
+      const netAmt = incAmt - expAmt;
+      const totalCount = data.income.totalCount + data.expense.totalCount;
+      const maxBar = Math.max(incAmt, expAmt, 1);
+
+      document.getElementById('ovIncomeCount').textContent = data.income.totalCount;
+      document.getElementById('ovIncomeAmt').textContent = formatMoney(incAmt, true);
+      document.getElementById('ovIncomeBar').style.width = incAmt > 0 ? `${Math.max(4, Math.round((incAmt / maxBar) * 100))}%` : '0%';
+
+      document.getElementById('ovExpenseCount').textContent = data.expense.totalCount;
+      document.getElementById('ovExpenseAmt').textContent = formatMoney(-expAmt, true);
+      document.getElementById('ovExpenseBar').style.width = expAmt > 0 ? `${Math.max(4, Math.round((expAmt / maxBar) * 100))}%` : '0%';
+
+      document.getElementById('ovNetCount').textContent = totalCount;
+      const netEl = document.getElementById('ovNetAmt');
+      netEl.textContent = formatMoney(netAmt, true);
+      netEl.style.color = netAmt >= 0 ? '#60b0f4' : '#e57b92';
+
+      const savingsRate = incAmt > 0 ? ((netAmt / incAmt) * 100).toFixed(1) : '0.0';
+      document.getElementById('ovSavingsRate').textContent = `${savingsRate}%`;
+
+      renderRingGrid('ovExpenseTop3Grid', data.expense.categories, EXPENSE_COLORS, true);
+      renderRingGrid('ovIncomeTop3Grid', data.income.categories, INCOME_COLORS, false);
+    }
+
+    function renderIncomeTab(incData, periodRows) {
+      document.getElementById('incSummaryText').textContent = `共 ${incData.totalCount} 筆 · ${formatMoney(incData.totalAmount, true)}`;
+
+      const allChipNames = ['ALL', ...incData.categories.map(c => c.name)];
+      if (!allChipNames.includes(state.incSelectedCat)) state.incSelectedCat = 'ALL';
+
+      const selectedIncObj = incData.categories.find(c => c.name === state.incSelectedCat);
+      if (selectedIncObj) {
+        document.getElementById('incCenterLabel').textContent = selectedIncObj.name;
+        document.getElementById('incCenterTotal').textContent = formatMoney(selectedIncObj.amount, true);
+        document.getElementById('incCenterSub').textContent = `${selectedIncObj.pct}% · ${selectedIncObj.count} 筆`;
+      } else {
+        document.getElementById('incCenterLabel').textContent = '總收入';
+        document.getElementById('incCenterTotal').textContent = formatMoney(incData.totalAmount, true);
+        document.getElementById('incCenterSub').textContent = `共 ${incData.totalCount} 筆`;
+      }
+
+      const ctx = document.getElementById('incomeDoughnutChart').getContext('2d');
+      if (incomeChart) incomeChart.destroy();
+      const hasChartData = incData.categories.length > 0;
+      incomeChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: hasChartData ? incData.categories.map(c => c.name) : ['尚無資料'],
+          datasets: [{
+            data: hasChartData ? incData.categories.map(c => c.amount) : [1],
+            backgroundColor: hasChartData
+              ? incData.categories.map((c, i) => {
+                  const base = INCOME_COLORS[i % INCOME_COLORS.length];
+                  return (state.incSelectedCat === 'ALL' || state.incSelectedCat === c.name) ? base : base + '33';
+                })
+              : ['#27272a'],
+            borderColor: '#121216',
+            borderWidth: 2.5,
+            hoverOffset: hasChartData ? 6 : 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          onClick: (_evt, elements) => {
+            if (hasChartData && elements && elements.length > 0) {
+              const clickedName = incData.categories[elements[0].index].name;
+              state.incSelectedCat = state.incSelectedCat === clickedName ? 'ALL' : clickedName;
+              renderIncomeTab(incData, periodRows);
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: hasChartData,
+              backgroundColor: '#18181b',
+              borderColor: '#3f3f46',
+              borderWidth: 1,
+              callbacks: {
+                label: (c) => ` ${formatMoney(c.raw, true)}（${incData.categories[c.dataIndex].pct}%）`
+              }
+            }
+          }
+        }
+      });
+
+      const chipsRow = document.getElementById('incChipsRow');
+      chipsRow.innerHTML = hasChartData ? allChipNames.map(name => {
+        const isActive = state.incSelectedCat === name;
+        const label = name === 'ALL' ? '全部' : name;
+        return `
+          <button data-inc-chip="${name}"
+            class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+              isActive ? 'chip-active' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
+            }">${label}</button>
+        `;
+      }).join('') : '';
+
+      document.querySelectorAll('[data-inc-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.incSelectedCat = btn.getAttribute('data-inc-chip');
+          renderIncomeTab(incData, periodRows);
+        });
+      });
+
+      const list = document.getElementById('incCategoriesList');
+      list.innerHTML = hasChartData ? incData.categories.map((cat, i) => {
+        const color = INCOME_COLORS[i % INCOME_COLORS.length];
+        const isSelected = state.incSelectedCat === cat.name;
+        return `
+          <button data-inc-row="${cat.name}"
+            class="w-full rounded-2xl border p-3.5 text-left transition ${
+              isSelected ? 'border-cyan-400/70 bg-cyan-500/10' : 'border-zinc-800/80 bg-moze-cardSoft/60 hover:border-zinc-600'
+            }">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="h-3 w-3 shrink-0 rounded-full" style="background-color:${color};"></span>
+                <div class="min-w-0">
+                  <div class="text-sm sm:text-base font-bold text-white truncate">${cat.name}</div>
+                  ${cat.subLabel ? `<div class="text-[11px] text-zinc-400 truncate">${cat.subLabel}</div>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm sm:text-base font-bold text-moze-blue tabular-nums whitespace-nowrap">${formatMoney(cat.amount, true)}</div>
+                <div class="text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">${cat.count} 筆 · ${cat.pct}%</div>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">尚無收入分類統計</div>`;
+
+      document.querySelectorAll('[data-inc-row]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-inc-row');
+          state.incSelectedCat = state.incSelectedCat === name ? 'ALL' : name;
+          renderIncomeTab(incData, periodRows);
+        });
+      });
+
+      const titleLabel = state.incSelectedCat === 'ALL' ? '全部類別' : state.incSelectedCat;
+      document.getElementById('incDetailTitle').textContent = `收入明細：${titleLabel}`;
+
+      const hasData = state.rawRows.length > 0;
+      document.getElementById('incEmptyState').classList.toggle('hidden', hasData);
+      document.getElementById('incDetailRows').classList.toggle('hidden', !hasData);
+      document.getElementById('incControls').classList.toggle('hidden', !hasData);
+
+      const incDateBtn = document.getElementById('incSortDateBtn');
+      const incAmtBtn = document.getElementById('incSortAmtBtn');
+      if (state.incSortBy === 'date') {
+        incDateBtn.textContent = `時間 ${state.incSortDir === 'desc' ? '↓' : '↑'}`;
+        incDateBtn.className = 'rounded-lg bg-moze-blue px-2.5 py-1 text-xs font-bold text-black transition whitespace-nowrap';
+        incAmtBtn.textContent = '金額';
+        incAmtBtn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      } else {
+        incDateBtn.textContent = '時間';
+        incDateBtn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+        incAmtBtn.textContent = `金額 ${state.incSortDir === 'desc' ? '↓' : '↑'}`;
+        incAmtBtn.className = 'rounded-lg bg-moze-blue px-2.5 py-1 text-xs font-bold text-black transition whitespace-nowrap';
+      }
+
+      if (!hasData) {
+        document.getElementById('incDetailSubtitle').textContent = '點選上方分類或膠囊按鈕可即時篩選';
+        return;
+      }
+
+      const q = state.incSearch.trim().toLowerCase();
+      const filtered = periodRows.filter(r => {
+        if (r._type !== '收入') return false;
+        const cat = state.incMode === 'summary'
+          ? mapIncomeCategory(r._subCategory, r._name)
+          : (r._subCategory || r._mainCategory || '其他');
+        if (state.incSelectedCat !== 'ALL' && cat !== state.incSelectedCat) return false;
+        if (q) {
+          const hay = `${r._mainCategory} ${r._subCategory} ${r._name} ${r._merchant} ${r._target} ${r._tag} ${r._project} ${r._account} ${r._note} ${r._amount}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        const dir = state.incSortDir === 'desc' ? -1 : 1;
+        if (state.incSortBy === 'amount') return (Math.abs(a._amount) - Math.abs(b._amount)) * dir;
+        return `${a._date} ${a._time || '00:00'}`.localeCompare(`${b._date} ${b._time || '00:00'}`) * dir;
+      });
+
+      document.getElementById('incDetailSubtitle').textContent = `篩選結果共 ${filtered.length} 筆交易紀錄`;
+
+      const rowsEl = document.getElementById('incDetailRows');
+      rowsEl.innerHTML = filtered.length === 0
+        ? `<div class="py-6 text-center text-sm text-zinc-500">找不到符合條件的收入明細</div>`
+        : filtered.map(r => `
+          <div class="rounded-xl border border-zinc-800/70 bg-zinc-950/70 px-3.5 py-2.5 space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-sm font-semibold text-white truncate">${r._subCategory || r._mainCategory || '收入'}</span>
+                  ${r._name ? `<span class="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">${r._name}</span>` : ''}
+                  ${r._account ? `<span class="rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] text-zinc-400">${r._account}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-zinc-400 truncate mt-0.5">${r._date}${r._time ? ` ${r._time}` : ''}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="text-sm font-bold text-moze-blue tabular-nums whitespace-nowrap">${formatMoney(Math.abs(r._amount), true)}</div>
+                <button data-delete-id="${r._id}" type="button" aria-label="刪除"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-500/15 hover:text-red-400 active:scale-90 transition">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            ${r._note ? `<div class="rounded-lg border border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-200 whitespace-pre-line leading-relaxed">${r._note}</div>` : ''}
+          </div>
+        `).join('');
+
+      rowsEl.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', () => deleteRecordById(btn.getAttribute('data-delete-id')));
+      });
+    }
+
+    function renderExpenseTab(expData, periodRows) {
+      document.getElementById('expSummaryText').textContent = `共 ${expData.totalCount} 筆 · ${formatMoney(-expData.totalAmount, true)}`;
+
+      const allChipNames = ['ALL', ...expData.categories.map(c => c.name)];
+      if (!allChipNames.includes(state.expSelectedCat)) state.expSelectedCat = 'ALL';
+
+      const selectedExpObj = expData.categories.find(c => c.name === state.expSelectedCat);
+      if (selectedExpObj) {
+        document.getElementById('expCenterLabel').textContent = selectedExpObj.name;
+        document.getElementById('expCenterTotal').textContent = formatMoney(-selectedExpObj.amount, true);
+        document.getElementById('expCenterSub').textContent = `${selectedExpObj.pct}% · ${selectedExpObj.count} 筆`;
+      } else {
+        document.getElementById('expCenterLabel').textContent = '總支出';
+        document.getElementById('expCenterTotal').textContent = formatMoney(-expData.totalAmount, true);
+        document.getElementById('expCenterSub').textContent = `共 ${expData.totalCount} 筆`;
+      }
+
+      const ctx = document.getElementById('expenseDoughnutChart').getContext('2d');
+      if (expenseChart) expenseChart.destroy();
+      const hasChartData = expData.categories.length > 0;
+      expenseChart = new Chart(ctx, {
+        type: 'doughnut',
+        data: {
+          labels: hasChartData ? expData.categories.map(c => c.name) : ['尚無資料'],
+          datasets: [{
+            data: hasChartData ? expData.categories.map(c => c.amount) : [1],
+            backgroundColor: hasChartData
+              ? expData.categories.map((c, i) => {
+                  const base = EXPENSE_COLORS[i % EXPENSE_COLORS.length];
+                  return (state.expSelectedCat === 'ALL' || state.expSelectedCat === c.name) ? base : base + '33';
+                })
+              : ['#27272a'],
+            borderColor: '#121216',
+            borderWidth: 2.5,
+            hoverOffset: hasChartData ? 6 : 0
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: '70%',
+          onClick: (_evt, elements) => {
+            if (hasChartData && elements && elements.length > 0) {
+              const clickedName = expData.categories[elements[0].index].name;
+              state.expSelectedCat = state.expSelectedCat === clickedName ? 'ALL' : clickedName;
+              renderExpenseTab(expData, periodRows);
+            }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              enabled: hasChartData,
+              backgroundColor: '#18181b',
+              borderColor: '#3f3f46',
+              borderWidth: 1,
+              callbacks: {
+                label: (c) => ` ${formatMoney(-c.raw, true)}（${expData.categories[c.dataIndex].pct}%）`
+              }
+            }
+          }
+        }
+      });
+
+      const chipsRow = document.getElementById('expChipsRow');
+      chipsRow.innerHTML = hasChartData ? allChipNames.map(name => {
+        const isActive = state.expSelectedCat === name;
+        const label = name === 'ALL' ? '全部' : name;
+        return `
+          <button data-exp-chip="${name}"
+            class="shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap ${
+              isActive ? 'chip-active-exp' : 'border-zinc-700 bg-zinc-900 text-zinc-300 hover:border-zinc-500'
+            }">${label}</button>
+        `;
+      }).join('') : '';
+
+      document.querySelectorAll('[data-exp-chip]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          state.expSelectedCat = btn.getAttribute('data-exp-chip');
+          renderExpenseTab(expData, periodRows);
+        });
+      });
+
+      const list = document.getElementById('expCategoriesList');
+      list.innerHTML = hasChartData ? expData.categories.map((cat, i) => {
+        const color = EXPENSE_COLORS[i % EXPENSE_COLORS.length];
+        const isSelected = state.expSelectedCat === cat.name;
+        return `
+          <button data-exp-row="${cat.name}"
+            class="w-full rounded-2xl border p-3.5 text-left transition ${
+              isSelected ? 'border-yellow-300/70 bg-yellow-300/10' : 'border-zinc-800/80 bg-moze-cardSoft/60 hover:border-zinc-600'
+            }">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="h-3 w-3 shrink-0 rounded-full" style="background-color:${color};"></span>
+                <div class="min-w-0">
+                  <div class="text-sm sm:text-base font-bold text-white truncate">${cat.name}</div>
+                  ${cat.subLabel && state.expMode === 'summary' ? `<div class="text-[11px] text-zinc-400 truncate">${cat.subLabel}</div>` : ''}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-sm sm:text-base font-bold text-moze-yellow tabular-nums whitespace-nowrap">${formatMoney(-cat.amount, true)}</div>
+                <div class="text-[11px] text-zinc-400 tabular-nums whitespace-nowrap">${cat.count} 筆 · ${cat.pct}%</div>
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('') : `<div class="py-4 text-center text-xs text-zinc-500">尚無支出分類統計</div>`;
+
+      document.querySelectorAll('[data-exp-row]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const name = btn.getAttribute('data-exp-row');
+          state.expSelectedCat = state.expSelectedCat === name ? 'ALL' : name;
+          renderExpenseTab(expData, periodRows);
+        });
+      });
+
+      const subCard = document.getElementById('expSubBreakdownCard');
+      const selectedCatObj = expData.categories.find(c => c.name === state.expSelectedCat);
+      if (state.expMode === 'summary' && selectedCatObj && selectedCatObj.children && selectedCatObj.children.length > 0) {
+        subCard.classList.remove('hidden');
+        document.getElementById('expSubBreakdownTitle').textContent = `「${selectedCatObj.name}」子類別組成`;
+        document.getElementById('expSubBreakdownTotal').textContent = formatMoney(-selectedCatObj.amount, true);
+        document.getElementById('expSubBreakdownList').innerHTML = selectedCatObj.children.map(ch => `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-sm">
+              <span class="font-medium text-zinc-200">${ch.name} <span class="text-xs text-zinc-500">(${ch.count}筆)</span></span>
+              <span class="font-semibold text-moze-yellow tabular-nums whitespace-nowrap">${formatMoney(-ch.amount, true)} · ${ch.pct}%</span>
+            </div>
+            <div class="h-1.5 w-full rounded-full bg-zinc-900 overflow-hidden">
+              <div class="h-full rounded-full bg-moze-yellow/80" style="width:${Math.max(3, ch.pct)}%;"></div>
+            </div>
+          </div>
+        `).join('');
+      } else {
+        subCard.classList.add('hidden');
+      }
+
+      const titleLabel = state.expSelectedCat === 'ALL' ? '全部類別' : state.expSelectedCat;
+      document.getElementById('expDetailTitle').textContent = `支出明細：${titleLabel}`;
+
+      const hasData = state.rawRows.length > 0;
+      document.getElementById('expEmptyState').classList.toggle('hidden', hasData);
+      document.getElementById('expDetailRows').classList.toggle('hidden', !hasData);
+      document.getElementById('expControls').classList.toggle('hidden', !hasData);
+
+      const expDateBtn = document.getElementById('expSortDateBtn');
+      const expAmtBtn = document.getElementById('expSortAmtBtn');
+      if (state.expSortBy === 'date') {
+        expDateBtn.textContent = `時間 ${state.expSortDir === 'desc' ? '↓' : '↑'}`;
+        expDateBtn.className = 'rounded-lg bg-moze-yellow px-2.5 py-1 text-xs font-bold text-black transition whitespace-nowrap';
+        expAmtBtn.textContent = '金額';
+        expAmtBtn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      } else {
+        expDateBtn.textContent = '時間';
+        expDateBtn.className = 'rounded-lg px-2.5 py-1 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+        expAmtBtn.textContent = `金額 ${state.expSortDir === 'desc' ? '↓' : '↑'}`;
+        expAmtBtn.className = 'rounded-lg bg-moze-yellow px-2.5 py-1 text-xs font-bold text-black transition whitespace-nowrap';
+      }
+
+      if (!hasData) {
+        document.getElementById('expDetailSubtitle').textContent = '點選上方分類或膠囊按鈕可即時篩選';
+        return;
+      }
+
+      const q = state.expSearch.trim().toLowerCase();
+      const filtered = periodRows.filter(r => {
+        if (r._type !== '支出') return false;
+        const cat = state.expMode === 'summary' ? mapExpenseCategory(r._mainCategory) : (r._mainCategory || '其他');
+        if (state.expSelectedCat !== 'ALL' && cat !== state.expSelectedCat) return false;
+        if (q) {
+          const hay = `${r._mainCategory} ${r._subCategory} ${r._name} ${r._merchant} ${r._target} ${r._tag} ${r._project} ${r._account} ${r._note} ${r._amount}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        const dir = state.expSortDir === 'desc' ? -1 : 1;
+        if (state.expSortBy === 'amount') return (Math.abs(a._amount) - Math.abs(b._amount)) * dir;
+        return `${a._date} ${a._time || '00:00'}`.localeCompare(`${b._date} ${b._time || '00:00'}`) * dir;
+      });
+
+      document.getElementById('expDetailSubtitle').textContent = `篩選結果共 ${filtered.length} 筆交易紀錄`;
+
+      const rowsEl = document.getElementById('expDetailRows');
+      rowsEl.innerHTML = filtered.length === 0
+        ? `<div class="py-6 text-center text-sm text-zinc-500">找不到符合條件的支出明細</div>`
+        : filtered.map(r => `
+          <div class="rounded-xl border border-zinc-800/70 bg-zinc-950/70 px-3.5 py-2.5 space-y-1.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span class="text-sm font-semibold text-white truncate">${r._mainCategory}${r._subCategory ? ` · ${r._subCategory}` : ''}</span>
+                  ${r._name ? `<span class="rounded bg-zinc-800 px-1.5 py-0.5 text-[10px] font-medium text-zinc-300">${r._name}</span>` : ''}
+                  ${r._account ? `<span class="rounded bg-zinc-800/90 px-1.5 py-0.5 text-[10px] text-zinc-400">${r._account}</span>` : ''}
+                </div>
+                <div class="text-[11px] text-zinc-400 truncate mt-0.5">${r._date}${r._time ? ` ${r._time}` : ''}</div>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <div class="text-sm font-bold text-moze-yellow tabular-nums whitespace-nowrap">${formatMoney(-Math.abs(r._amount), true)}</div>
+                <button data-delete-id="${r._id}" type="button" aria-label="刪除"
+                  class="flex h-7 w-7 items-center justify-center rounded-lg text-zinc-500 hover:bg-red-500/15 hover:text-red-400 active:scale-90 transition">
+                  <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                  </svg>
+                </button>
+              </div>
+            </div>
+            ${r._note ? `<div class="rounded-lg border border-zinc-800/80 bg-zinc-900/90 px-2.5 py-1.5 text-xs text-zinc-200 whitespace-pre-line leading-relaxed">${r._note}</div>` : ''}
+          </div>
+        `).join('');
+
+      rowsEl.querySelectorAll('[data-delete-id]').forEach(btn => {
+        btn.addEventListener('click', () => deleteRecordById(btn.getAttribute('data-delete-id')));
+      });
+    }
+
+    function handleCsvUpload(file) {
+      if (!file) return;
+      Papa.parse(file, {
+        header: true,
+        skipEmptyLines: true,
+        newline: '',
+        complete: function (results) {
+          const parsed = [];
+          results.data.forEach((raw) => {
+            const recordType = String(raw['記錄類型'] || raw['類型'] || '').trim();
+            const rawName = String(raw['名稱'] || raw['備註'] || '').trim();
+            if (recordType === '初始金額' || rawName === '初始金額') return;
+
+            const dateStr = normalizeDate(raw['日期'] || '');
+            if (!dateStr || dateStr.length < 7) return;
+
+            const amt = parseNumber(raw['金額'] ?? raw['台幣金額'] ?? 0);
+            const mainCat = String(raw['主類別'] || raw['類別'] || '其他').trim();
+            const subCat = String(raw['子類別'] || '').trim();
+            const merchant = String(raw['商家'] || raw['店家'] || '').trim();
+            const account = String(raw['帳戶'] || '').trim();
+            const timeStr = String(raw['時間'] || '').trim();
+            const project = String(raw['專案'] || '').trim();
+            const tag = String(raw['標籤'] || '').trim();
+            const target = String(raw['對象'] || '').trim();
+            const note = String(raw['描述'] || raw['備註'] || '').replace(/\r\n/g, '\n').trim();
+            let type = '';
+            if (recordType.includes('收入')) {
+              type = '收入';
+            } else if (recordType.includes('支出')) {
+              if (mainCat.includes('利息') || subCat.includes('利息') || rawName.includes('利息')) return;
+              type = '支出';
+            } else {
+              return;
+            }
+
+            parsed.push({
+              _id: genId(),
+              _date: dateStr,
+              _time: timeStr,
+              _year: dateStr.slice(0, 4),
+              _month: `${dateStr.slice(0, 4)}-${dateStr.slice(5, 7)}`,
+              _type: type,
+              _amount: Math.abs(amt),
+              _mainCategory: mainCat,
+              _subCategory: subCat,
+              _name: rawName,
+              _merchant: merchant,
+              _account: account,
+              _project: project,
+              _tag: tag,
+              _target: target,
+              _note: note,
+            });
+          });
+
+          if (parsed.length === 0) {
+            showToast('找不到有效的收入或支出紀錄', '⚠️');
+            return;
+          }
+
+          state.rawRows = parsed;
+          state.sourceLabel = `已匯入 ${file.name}`;
+          rebuildPeriodsFromRows();
+          updateBadgeAndExportBar();
+          const cached = saveCurrentStateToCache();
+          showToast(cached
+            ? `成功匯入並記住 ${parsed.length.toLocaleString()} 筆紀錄！`
+            : `成功匯入 ${parsed.length.toLocaleString()} 筆紀錄！`
+          );
+          renderAll();
+        },
+        error: () => showToast('CSV 解析失敗，請確認檔案格式', '⚠️')
+      });
+    }
+
+    function exportCsv() {
+      if (state.rawRows.length === 0) {
+        showToast('尚無可匯出的資料', '⚠️');
+        return;
+      }
+      const rows = state.rawRows.map(r => ({
+        '日期': r._date,
+        '時間': r._time || '',
+        '記錄類型': r._type,
+        '概括分類': r._type === '收入'
+          ? mapIncomeCategory(r._subCategory, r._name)
+          : mapExpenseCategory(r._mainCategory),
+        '主類別': r._mainCategory,
+        '子類別': r._subCategory,
+        '金額': r._type === '支出' ? -Math.abs(r._amount) : Math.abs(r._amount),
+        '名稱': r._name,
+        '商家': r._merchant || '',
+        '帳戶': r._account || '',
+        '專案': r._project || '',
+        '標籤': r._tag || '',
+        '對象': r._target || '',
+        '描述': r._note || '',
+      }));
+      const csv = Papa.unparse(rows);
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `MOZE_報表整理_${state.selectedYear || 'all'}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(`已匯出 ${rows.length.toLocaleString()} 筆 CSV`);
+    }
+
+    // =========================================================
+    // 新增收支彈窗邏輯
+    // =========================================================
+    function setModalType(type) {
+      state.modalType = type;
+      const expBtn = document.getElementById('modalTypeExpenseBtn');
+      const incBtn = document.getElementById('modalTypeIncomeBtn');
+      const saveBtn = document.getElementById('saveRecordBtn');
+      const listEl = document.getElementById('mainCatOptions');
+
+      if (type === '支出') {
+        expBtn.className = 'rounded-xl bg-moze-yellow py-2 text-sm font-bold text-black transition';
+        incBtn.className = 'rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition';
+        saveBtn.className = 'w-full rounded-2xl bg-moze-yellow py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition';
+        saveBtn.textContent = '儲存這筆支出';
+        listEl.innerHTML = DEFAULT_EXP_CATS.map(c => `<option value="${c}">`).join('');
+      } else {
+        incBtn.className = 'rounded-xl bg-moze-blue py-2 text-sm font-bold text-black transition';
+        expBtn.className = 'rounded-xl py-2 text-sm font-medium text-zinc-400 hover:text-white transition';
+        saveBtn.className = 'w-full rounded-2xl bg-moze-blue py-3 text-sm font-bold text-black hover:opacity-95 active:scale-[0.99] transition';
+        saveBtn.textContent = '儲存這筆收入';
+        listEl.innerHTML = DEFAULT_INC_CATS.map(c => `<option value="${c}">`).join('');
+      }
+    }
+
+    function openAddModal() {
+      const now = new Date();
+      const yyyy = now.getFullYear();
+      const mm = String(now.getMonth() + 1).padStart(2, '0');
+      const dd = String(now.getDate()).padStart(2, '0');
+      const hh = String(now.getHours()).padStart(2, '0');
+      const min = String(now.getMinutes()).padStart(2, '0');
+
+      document.getElementById('recDate').value = `${yyyy}-${mm}-${dd}`;
+      document.getElementById('recTime').value = `${hh}:${min}`;
+      document.getElementById('recAmount').value = '';
+      document.getElementById('recMainCat').value = '';
+      document.getElementById('recSubCat').value = '';
+      document.getElementById('recName').value = '';
+      document.getElementById('recAccount').value = '';
+      document.getElementById('recNote').value = '';
+
+      setModalType(state.activeTab === 'income' ? '收入' : '支出');
+      const modal = document.getElementById('addRecordModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeAddModal() {
+      const modal = document.getElementById('addRecordModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    document.getElementById('openAddModalBtn').addEventListener('click', openAddModal);
+    document.getElementById('closeAddModalBtn').addEventListener('click', closeAddModal);
+    document.getElementById('modalTypeExpenseBtn').addEventListener('click', () => setModalType('支出'));
+    document.getElementById('modalTypeIncomeBtn').addEventListener('click', () => setModalType('收入'));
+    document.getElementById('addRecordModal').addEventListener('click', (e) => {
+      if (e.target.id === 'addRecordModal') closeAddModal();
+    });
+
+    document.getElementById('addRecordForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rawDate = document.getElementById('recDate').value;
+      const amt = parseNumber(document.getElementById('recAmount').value);
+      const mainCat = document.getElementById('recMainCat').value.trim();
+      if (!rawDate || amt <= 0 || !mainCat) {
+        showToast('請填寫日期、大於 0 的金額與主類別', '⚠️');
+        return;
+      }
+
+      const dateStr = normalizeDate(rawDate);
+      const newRec = {
+        _id: genId(),
+        _date: dateStr,
+        _time: document.getElementById('recTime').value.trim(),
+        _year: dateStr.slice(0, 4),
+        _month: `${dateStr.slice(0, 4)}-${dateStr.slice(5, 7)}`,
+        _type: state.modalType,
+        _amount: Math.abs(amt),
+        _mainCategory: mainCat,
+        _subCategory: document.getElementById('recSubCat').value.trim(),
+        _name: document.getElementById('recName').value.trim(),
+        _merchant: '',
+        _account: document.getElementById('recAccount').value.trim(),
+        _project: '',
+        _tag: '',
+        _target: '',
+        _note: document.getElementById('recNote').value.trim(),
+      };
+
+      state.rawRows.push(newRec);
+      if (!state.sourceLabel) state.sourceLabel = '本機記帳資料';
+      state.selectedYear = newRec._year;
+      state.selectedMonth = newRec._month;
+      rebuildPeriodsFromRows();
+      updateBadgeAndExportBar();
+      saveCurrentStateToCache();
+      closeAddModal();
+      showToast(`已新增一筆${newRec._type}：${formatMoney(newRec._amount)}`);
+      renderAll();
+    });
+
+    // =========================================================
+    // 導覽與控制事件
+    // =========================================================
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach(btn => {
+        const isTarget = btn.getAttribute('data-tab') === tabName;
+        btn.classList.toggle('tab-active', isTarget);
+        btn.classList.toggle('tab-inactive', !isTarget);
+      });
+      ['overview', 'income', 'expense'].forEach(t => {
+        document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      renderAll();
+    }
+
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+    });
+
+    document.getElementById('ovGoIncomeBtn').addEventListener('click', () => switchTab('income'));
+    document.getElementById('ovGoExpenseBtn').addEventListener('click', () => switchTab('expense'));
+    document.querySelectorAll('[data-jump]').forEach(btn => {
+      btn.addEventListener('click', () => switchTab(btn.getAttribute('data-jump')));
+    });
+
+    const csvInput = document.getElementById('csvFileInput');
+    document.getElementById('importCsvBtn').addEventListener('click', () => csvInput.click());
+    document.querySelectorAll('[data-trigger-import]').forEach(btn => {
+      btn.addEventListener('click', () => csvInput.click());
+    });
+    csvInput.addEventListener('change', (e) => {
+      if (e.target.files && e.target.files[0]) handleCsvUpload(e.target.files[0]);
+      csvInput.value = '';
+    });
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+    document.getElementById('clearCacheBtn').addEventListener('click', () => {
+      if (confirm('確定要清除手機上暫存的所有紀錄嗎？')) {
+        clearLocalCache();
+      }
+    });
+
+    document.getElementById('togglePeriodModeBtn').addEventListener('click', () => {
+      if (!state.rawRows.length) {
+        showToast('請先新增一筆紀錄或匯入 CSV', 'ℹ️');
+        return;
+      }
+      state.periodMode = state.periodMode === 'year' ? 'month' : 'year';
+      renderAll();
+    });
+
+    document.getElementById('prevPeriodBtn').addEventListener('click', () => {
+      if (!state.rawRows.length) return;
+      if (state.periodMode === 'year') {
+        const idx = state.availableYears.indexOf(state.selectedYear);
+        if (idx > 0) state.selectedYear = state.availableYears[idx - 1];
+      } else {
+        const idx = state.availableMonths.indexOf(state.selectedMonth);
+        if (idx > 0) state.selectedMonth = state.availableMonths[idx - 1];
+      }
+      renderAll();
+    });
+
+    document.getElementById('nextPeriodBtn').addEventListener('click', () => {
+      if (!state.rawRows.length) return;
+      if (state.periodMode === 'year') {
+        const idx = state.availableYears.indexOf(state.selectedYear);
+        if (idx < state.availableYears.length - 1) state.selectedYear = state.availableYears[idx + 1];
+      } else {
+        const idx = state.availableMonths.indexOf(state.selectedMonth);
+        if (idx < state.availableMonths.length - 1) state.selectedMonth = state.availableMonths[idx + 1];
+      }
+      renderAll();
+    });
+
+    const incSumBtn = document.getElementById('incModeSummaryBtn');
+    const incRawBtn = document.getElementById('incModeRawBtn');
+    incSumBtn.addEventListener('click', () => {
+      state.incMode = 'summary';
+      state.incSelectedCat = 'ALL';
+      incSumBtn.className = 'rounded-full bg-moze-blue px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap';
+      incRawBtn.className = 'rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      renderAll();
+    });
+    incRawBtn.addEventListener('click', () => {
+      state.incMode = 'raw';
+      state.incSelectedCat = 'ALL';
+      incRawBtn.className = 'rounded-full bg-moze-blue px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap';
+      incSumBtn.className = 'rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      renderAll();
+    });
+
+    const expSumBtn = document.getElementById('expModeSummaryBtn');
+    const expRawBtn = document.getElementById('expModeRawBtn');
+    expSumBtn.addEventListener('click', () => {
+      state.expMode = 'summary';
+      state.expSelectedCat = 'ALL';
+      expSumBtn.className = 'rounded-full bg-moze-yellow px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap';
+      expRawBtn.className = 'rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      renderAll();
+    });
+    expRawBtn.addEventListener('click', () => {
+      state.expMode = 'raw';
+      state.expSelectedCat = 'ALL';
+      expRawBtn.className = 'rounded-full bg-moze-yellow px-3 py-1.5 text-xs font-bold text-black transition whitespace-nowrap';
+      expSumBtn.className = 'rounded-full px-3 py-1.5 text-xs font-medium text-zinc-400 hover:text-white transition whitespace-nowrap';
+      renderAll();
+    });
+
+    document.getElementById('incSearchInput').addEventListener('input', (e) => {
+      state.incSearch = e.target.value;
+      const data = computeData();
+      renderIncomeTab(data.income, data.periodRows);
+    });
+    document.getElementById('expSearchInput').addEventListener('input', (e) => {
+      state.expSearch = e.target.value;
+      const data = computeData();
+      renderExpenseTab(data.expense, data.periodRows);
+    });
+
+    document.getElementById('incSortDateBtn').addEventListener('click', () => {
+      state.incSortDir = state.incSortBy === 'date' ? (state.incSortDir === 'desc' ? 'asc' : 'desc') : 'desc';
+      state.incSortBy = 'date';
+      const data = computeData();
+      renderIncomeTab(data.income, data.periodRows);
+    });
+    document.getElementById('incSortAmtBtn').addEventListener('click', () => {
+      state.incSortDir = state.incSortBy === 'amount' ? (state.incSortDir === 'desc' ? 'asc' : 'desc') : 'desc';
+      state.incSortBy = 'amount';
+      const data = computeData();
+      renderIncomeTab(data.income, data.periodRows);
+    });
+
+    document.getElementById('expSortDateBtn').addEventListener('click', () => {
+      state.expSortDir = state.expSortBy === 'date' ? (state.expSortDir === 'desc' ? 'asc' : 'desc') : 'desc';
+      state.expSortBy = 'date';
+      const data = computeData();
+      renderExpenseTab(data.expense, data.periodRows);
+    });
+    document.getElementById('expSortAmtBtn').addEventListener('click', () => {
+      state.expSortDir = state.expSortBy === 'amount' ? (state.expSortDir === 'desc' ? 'asc' : 'desc') : 'desc';
+      state.expSortBy = 'amount';
+      const data = computeData();
+      renderExpenseTab(data.expense, data.periodRows);
+    });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const restored = loadFromLocalCache();
+      renderAll();
+      if (restored) showToast('已自動還原上次的帳務資料', '✓');
+    });
+  </script>
+</body>
+</html>
